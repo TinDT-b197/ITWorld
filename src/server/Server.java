@@ -1,0 +1,63 @@
+package server;
+
+import model.Message;
+import model.MessageType;
+import model.User;
+
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Máy chủ trung tâm IT World
+ * Quản lý kết nối Socket, luồng Client, Chat thời gian thực, điều phối P2P và các dịch vụ cộng đồng IT.
+ */
+public class Server {
+    private static final int PORT = 8000;
+
+    // Quản lý danh sách Client đang kết nối: username -> ClientHandler
+    public static final ConcurrentHashMap<String, ClientHandler> onlineClients = new ConcurrentHashMap<>();
+
+    public static void main(String[] args) {
+        System.out.println("=================================================");
+        System.out.println("🚀  IT WORLD SERVER ĐANG KHỞI ĐỘNG TẠI PORT " + PORT);
+        System.out.println("=================================================");
+
+        // Khởi tạo Database XAMPP MySQL
+        DatabaseManager.initDatabase();
+
+        try (ServerSocket serverSocket = new ServerSocket(PORT)) {
+            System.out.println("-> Máy chủ đã sẵn sàng ...");
+
+            while (true) {
+                Socket clientSocket = serverSocket.accept();
+                System.out.println("-> [Kết nối mới] Client IP: " + clientSocket.getInetAddress().getHostAddress());
+
+                ClientHandler handler = new ClientHandler(clientSocket);
+                handler.start();
+            }
+        } catch (IOException e) {
+            System.err.println("Lỗi Server: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
+    public static void broadcastUserList() {
+        List<User> listUsers = new ArrayList<>();
+        for (ClientHandler handler : onlineClients.values()) {
+            if (handler.getCurrentUser() != null) {
+                listUsers.add(handler.getCurrentUser());
+            }
+        }
+
+        Message msg = new Message(MessageType.USER_LIST_RESPONSE, "server", "All");
+        msg.setPayload(listUsers);
+
+        for (ClientHandler handler : onlineClients.values()) {
+            handler.sendMessage(msg);
+        }
+    }
+}
