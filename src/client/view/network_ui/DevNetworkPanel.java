@@ -1,5 +1,6 @@
 package client.view.network_ui;
 
+import client.config.AppIcons;
 import client.config.UITheme.AvatarPanel;
 import model.UserProfile;
 
@@ -256,22 +257,51 @@ public class DevNetworkPanel extends JPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 12));
         actions.setOpaque(false);
 
-        JButton btnChat = new JButton("Nhắn tin");
-        btnChat.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-        btnChat.setForeground(new Color(71, 85, 105));
-        btnChat.setBackground(new Color(241, 245, 249));
-        btnChat.setBorder(new EmptyBorder(6, 12, 6, 12));
-        btnChat.setFocusPainted(false);
-        btnChat.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btnChat.addActionListener(e -> {
-            if (onDirectChat != null) onDirectChat.accept(p.getUsername());
-        });
-        actions.add(btnChat);
+        if (p.isFriend()) {
+            JLabel lblFriend = new JLabel("Bạn bè", AppIcons.getCheckIcon(13, new Color(22, 163, 74)), SwingConstants.LEFT);
+            lblFriend.setIconTextGap(5);
+            lblFriend.setFont(new Font("Segoe UI", Font.BOLD, 11));
+            lblFriend.setForeground(new Color(22, 163, 74));
+            lblFriend.setBackground(new Color(240, 253, 244));
+            lblFriend.setOpaque(true);
+            lblFriend.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(187, 247, 208), 1),
+                    new EmptyBorder(4, 8, 4, 8)
+            ));
+            actions.add(lblFriend);
 
-        JButton btnFollow = new JButton(p.isFollowing() ? "Đang theo dõi" : "+ Theo dõi");
+            JButton btnChat = new JButton("Nhắn tin");
+            btnChat.setFont(new Font("Segoe UI", Font.BOLD, 12));
+            btnChat.setForeground(new Color(37, 99, 235));
+            btnChat.setBackground(new Color(239, 246, 255));
+            btnChat.setBorder(new EmptyBorder(6, 12, 6, 12));
+            btnChat.setFocusPainted(false);
+            btnChat.setCursor(new Cursor(Cursor.HAND_CURSOR));
+            btnChat.addActionListener(e -> {
+                if (onDirectChat != null) onDirectChat.accept(p.getUsername());
+            });
+            actions.add(btnChat);
+        } else {
+            String lockHint = p.isFollowing()
+                    ? "Đang chờ đối phương follow lại để thành bạn bè"
+                    : "Cần cả hai follow nhau để thành bạn bè và nhắn tin";
+            JButton btnLockedChat = new JButton("Chưa kết bạn");
+            btnLockedChat.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+            btnLockedChat.setForeground(new Color(148, 163, 184));
+            btnLockedChat.setBackground(new Color(248, 250, 252));
+            btnLockedChat.setBorder(new EmptyBorder(6, 10, 6, 10));
+            btnLockedChat.setEnabled(false);
+            btnLockedChat.setToolTipText(lockHint);
+            actions.add(btnLockedChat);
+        }
+
+        String followText = p.isFollowing() ? "Đang theo dõi"
+                : (p.isFollowedBy() ? "+ Follow lại" : "+ Theo dõi");
+        JButton btnFollow = new JButton(followText);
         btnFollow.setFont(new Font("Segoe UI", Font.BOLD, 12));
         btnFollow.setForeground(p.isFollowing() ? new Color(71, 85, 105) : Color.WHITE);
-        btnFollow.setBackground(p.isFollowing() ? new Color(241, 245, 249) : new Color(37, 99, 235));
+        btnFollow.setBackground(p.isFollowing() ? new Color(241, 245, 249)
+                : (p.isFollowedBy() ? new Color(22, 163, 74) : new Color(37, 99, 235)));
         btnFollow.setBorder(new EmptyBorder(6, 14, 6, 14));
         btnFollow.setFocusPainted(false);
         btnFollow.setCursor(new Cursor(Cursor.HAND_CURSOR));

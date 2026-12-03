@@ -9,6 +9,7 @@ public enum MessageType {
 
     // 2. Phân hệ Chat & P2P truyền file sẵn có
     TEXT_MESSAGE,       // Gửi tin nhắn chat bình thường
+    CHAT_ERROR,         // Thông báo lỗi khi nhắn tin/P2P (vd: chưa là bạn bè)
     GET_USER_LIST,      // Client xin danh sách user đang online
     USER_LIST_RESPONSE, // Server trả về danh sách user
     GET_IP_REQUEST,     // Client A xin IP của Client B để chuẩn bị gửi file

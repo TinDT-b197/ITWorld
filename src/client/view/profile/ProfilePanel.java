@@ -1,6 +1,7 @@
 package client.view.profile;
 
 import client.config.AppIcons;
+import client.config.AppIcons;
 import client.config.UITheme.AvatarPanel;
 import model.UserProfile;
 
@@ -182,10 +183,32 @@ public class ProfilePanel extends JPanel {
             actionPanel.add(btnEdit);
             actionPanel.add(createStyledLogoutButton());
         } else {
-            JButton btnFollow = new JButton(profile.isFollowing() ? "Đang theo dõi" : "+ Theo dõi");
+            if (profile.isFriend()) {
+                JLabel lblFriend = new JLabel("Bạn bè", AppIcons.getCheckIcon(13, new Color(22, 163, 74)), SwingConstants.LEFT);
+                lblFriend.setIconTextGap(5);
+                lblFriend.setFont(new Font("Segoe UI", Font.BOLD, 12));
+                lblFriend.setForeground(new Color(22, 163, 74));
+                lblFriend.setBackground(new Color(240, 253, 244));
+                lblFriend.setOpaque(true);
+                lblFriend.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(new Color(187, 247, 208), 1),
+                        new EmptyBorder(6, 10, 6, 10)
+                ));
+                actionPanel.add(lblFriend);
+            } else if (profile.isFollowedBy()) {
+                JLabel lblFollowedBy = new JLabel("Đang theo dõi bạn");
+                lblFollowedBy.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+                lblFollowedBy.setForeground(new Color(100, 116, 139));
+                actionPanel.add(lblFollowedBy);
+            }
+
+            String followLabel = profile.isFollowing() ? "Đang theo dõi"
+                    : (profile.isFollowedBy() ? "+ Follow lại (Kết bạn)" : "+ Theo dõi");
+            JButton btnFollow = new JButton(followLabel);
             btnFollow.setFont(new Font("Segoe UI", Font.BOLD, 13));
             btnFollow.setForeground(profile.isFollowing() ? new Color(71, 85, 105) : Color.WHITE);
-            btnFollow.setBackground(profile.isFollowing() ? new Color(241, 245, 249) : new Color(37, 99, 235));
+            btnFollow.setBackground(profile.isFollowing() ? new Color(241, 245, 249)
+                    : (profile.isFollowedBy() ? new Color(22, 163, 74) : new Color(37, 99, 235)));
             btnFollow.setBorder(new EmptyBorder(8, 18, 8, 18));
             btnFollow.setFocusPainted(false);
             btnFollow.setCursor(new Cursor(Cursor.HAND_CURSOR));
