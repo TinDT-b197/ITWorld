@@ -57,7 +57,7 @@ public class ChatAreaPanel extends JPanel {
         title.setForeground(UITheme.TEXT_MAIN);
         title.setAlignmentX(CENTER_ALIGNMENT);
 
-        JLabel sub = new JLabel("Chọn một lập trình viên từ danh sách bên trái để bắt đầu trò chuyện & gửi file");
+        JLabel sub = new JLabel("Chọn một người bạn đang trực tuyến (theo dõi nhau) để bắt đầu trò chuyện & gửi file");
         sub.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         sub.setForeground(UITheme.TEXT_MUTED);
         sub.setAlignmentX(CENTER_ALIGNMENT);

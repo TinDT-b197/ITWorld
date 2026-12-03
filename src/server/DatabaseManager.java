@@ -19,7 +19,7 @@ public class DatabaseManager {
     // Cấu hình kết nối MySQL mặc định của XAMPP
     private static String dbUrl = "jdbc:mysql://localhost:3306/" + DB_NAME + "?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&characterEncoding=UTF-8";
     private static String dbUser = "root";
-    private static String dbPass = "root";
+    private static String dbPass = "";
 
     // Bộ nhớ đệm InMemory Fallback (sử dụng khi MySQL chưa được bật trên máy)
     private static final Map<String, UserProfile> memoryProfiles = new ConcurrentHashMap<>();
@@ -433,7 +433,11 @@ public class DatabaseManager {
                     p.setFollowersCount(queryCount(conn, "SELECT COUNT(*) FROM `follows` WHERE `following` = ?", username));
                     p.setFollowingCount(queryCount(conn, "SELECT COUNT(*) FROM `follows` WHERE `follower` = ?", username));
                     p.setPostsCount(queryCount(conn, "SELECT COUNT(*) FROM `posts` WHERE `author` = ?", username));
-                    p.setFollowing(queryCount(conn, "SELECT COUNT(*) FROM `follows` WHERE `follower` = ? AND `following` = ?", viewerUsername, username) > 0);
+                    boolean following = queryCount(conn, "SELECT COUNT(*) FROM `follows` WHERE `follower` = ? AND `following` = ?", viewerUsername, username) > 0;
+                    boolean followedBy = queryCount(conn, "SELECT COUNT(*) FROM `follows` WHERE `follower` = ? AND `following` = ?", username, viewerUsername) > 0;
+                    p.setFollowing(following);
+                    p.setFollowedBy(followedBy);
+                    p.setFriend(following && followedBy);
 
                     rs.close();
                     ps.close();
@@ -467,7 +471,11 @@ public class DatabaseManager {
             if (post.getAuthor().equals(username)) postCount++;
         }
         p.setPostsCount(postCount);
-        p.setFollowing(memoryFollows.contains(viewerUsername + ":" + username));
+        boolean isViewerFollowing = memoryFollows.contains(viewerUsername + ":" + username);
+        boolean isViewerFollowedBy = memoryFollows.contains(username + ":" + viewerUsername);
+        p.setFollowing(isViewerFollowing);
+        p.setFollowedBy(isViewerFollowedBy);
+        p.setFriend(isViewerFollowing && isViewerFollowedBy);
         return p;
     }
 
@@ -723,6 +731,32 @@ public class DatabaseManager {
             memoryFollows.add(key);
             return true;
         }
+    }
+
+    /**
+     * Kiểm tra hai người dùng có phải bạn bè (cả hai đều follow lẫn nhau) hay không.
+     */
+    public static synchronized boolean isMutualFriend(String userA, String userB) {
+        if (userA == null || userB == null || userA.equals(userB)) {
+            return false;
+        }
+        Connection conn = getConnection();
+        if (conn != null) {
+            try {
+                int count = queryCount(conn,
+                        "SELECT COUNT(*) FROM `follows` " +
+                        "WHERE (`follower` = ? AND `following` = ?) " +
+                        "   OR (`follower` = ? AND `following` = ?)",
+                        userA, userB, userB, userA);
+                conn.close();
+                return count == 2;
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+
+        return memoryFollows.contains(userA + ":" + userB)
+                && memoryFollows.contains(userB + ":" + userA);
     }
 
     public static synchronized List<UserProfile> getDevList(String viewerUsername) {

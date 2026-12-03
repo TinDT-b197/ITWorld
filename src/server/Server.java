@@ -46,18 +46,22 @@ public class Server {
     }
 
     public static void broadcastUserList() {
-        List<User> listUsers = new ArrayList<>();
-        for (ClientHandler handler : onlineClients.values()) {
-            if (handler.getCurrentUser() != null) {
-                listUsers.add(handler.getCurrentUser());
+        for (ClientHandler receiver : onlineClients.values()) {
+            if (receiver.getCurrentUser() == null) continue;
+            String myUsername = receiver.getCurrentUser().getUsername();
+
+            List<User> friendUsers = new ArrayList<>();
+            for (ClientHandler other : onlineClients.values()) {
+                if (other.getCurrentUser() == null) continue;
+                String otherName = other.getCurrentUser().getUsername();
+                if (!otherName.equals(myUsername) && DatabaseManager.isMutualFriend(myUsername, otherName)) {
+                    friendUsers.add(other.getCurrentUser());
+                }
             }
-        }
 
-        Message msg = new Message(MessageType.USER_LIST_RESPONSE, "server", "All");
-        msg.setPayload(listUsers);
-
-        for (ClientHandler handler : onlineClients.values()) {
-            handler.sendMessage(msg);
+            Message msg = new Message(MessageType.USER_LIST_RESPONSE, "server", myUsername);
+            msg.setPayload(friendUsers);
+            receiver.sendMessage(msg);
         }
     }
 }

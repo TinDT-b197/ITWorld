@@ -18,6 +18,7 @@ public class ClientNetworkService {
         void onTextMessage(String sender, String content);
         void onUserListUpdated(List<User> users);
         void onGetIpResponse(User targetUser);
+        default void onChatError(String targetUser, String errorMsg) {}
 
         // IT World Features
         default void onFeedReceived(List<Post> posts) {}
@@ -41,6 +42,9 @@ public class ClientNetworkService {
                     switch (msg.getType()) {
                         case TEXT_MESSAGE:
                             callback.onTextMessage(msg.getSender(), msg.getContent());
+                            break;
+                        case CHAT_ERROR:
+                            callback.onChatError(msg.getReceiver(), msg.getContent());
                             break;
                         case USER_LIST_RESPONSE:
                             callback.onUserListUpdated((List<User>) msg.getPayload());

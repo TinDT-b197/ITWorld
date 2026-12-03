@@ -141,14 +141,16 @@ public class SidebarPanel extends JPanel {
         if (curr != null && listModel.contains(curr)) userList.setSelectedValue(curr, true);
     }
 
-    public void selectUser(String username) {
-        if (username != null) {
-            if (!allUsers.contains(username)) {
-                allUsers.add(username);
+    public boolean selectUser(String username) {
+        if (username != null && allUsers.contains(username)) {
+            if (!listModel.contains(username)) {
+                txtSearch.setText("");
                 filter();
             }
             userList.setSelectedValue(username, true);
+            return true;
         }
+        return false;
     }
 
     public String getSelectedUser() { return userList.getSelectedValue(); }
