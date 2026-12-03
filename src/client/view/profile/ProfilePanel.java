@@ -1,5 +1,6 @@
 package client.view.profile;
 
+import client.config.AppIcons;
 import client.config.UITheme.AvatarPanel;
 import model.UserProfile;
 
@@ -18,19 +19,20 @@ public class ProfilePanel extends JPanel {
     private final Consumer<UserProfile> onUpdateProfile;
     private final Consumer<String> onToggleFollow;
     private final Consumer<String> onRefreshProfile;
-
+    private final Runnable onLogout;
     private UserProfile currentProfile;
     private JPanel contentPanel;
 
     public ProfilePanel(String loggedInUsername,
                         Consumer<UserProfile> onUpdateProfile,
                         Consumer<String> onToggleFollow,
-                        Consumer<String> onRefreshProfile) {
+                        Consumer<String> onRefreshProfile,
+                        Runnable onLogout) {
         this.loggedInUsername = loggedInUsername;
         this.onUpdateProfile = onUpdateProfile;
         this.onToggleFollow = onToggleFollow;
         this.onRefreshProfile = onRefreshProfile;
-
+        this.onLogout = onLogout;
         setLayout(new BorderLayout());
         setBackground(new Color(241, 245, 249));
 
@@ -163,8 +165,8 @@ public class ProfilePanel extends JPanel {
 
         heroCard.add(centerInfo, BorderLayout.CENTER);
 
-        // Right Actions (Edit or Follow)
-        JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        // Right Actions (Edit + Logout hoặc Follow)
+        JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         actionPanel.setOpaque(false);
 
         if (isMe) {
@@ -176,7 +178,9 @@ public class ProfilePanel extends JPanel {
             btnEdit.setFocusPainted(false);
             btnEdit.setCursor(new Cursor(Cursor.HAND_CURSOR));
             btnEdit.addActionListener(e -> openEditDialog());
+
             actionPanel.add(btnEdit);
+            actionPanel.add(createStyledLogoutButton());
         } else {
             JButton btnFollow = new JButton(profile.isFollowing() ? "Đang theo dõi" : "+ Theo dõi");
             btnFollow.setFont(new Font("Segoe UI", Font.BOLD, 13));
@@ -292,5 +296,45 @@ public class ProfilePanel extends JPanel {
             setProfile(updated);
         });
         dlg.setVisible(true);
+    }
+
+    private JButton createStyledLogoutButton() {
+        JButton btnLogout = new JButton("Đăng xuất") {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+                Color bgColor = getModel().isPressed() ? new Color(254, 202, 202)
+                        : getModel().isRollover() ? new Color(254, 226, 226)
+                        : new Color(255, 241, 242);
+                Color borderColor = new Color(252, 165, 165);
+
+                g2.setColor(bgColor);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
+
+                g2.setColor(borderColor);
+                g2.setStroke(new BasicStroke(1.2f));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+
+                AppIcons.drawLogoutIcon(g2, 14, (getHeight() - 18) / 2, 18, new Color(220, 38, 38));
+                g2.dispose();
+
+                super.paintComponent(g);
+            }
+        };
+
+        btnLogout.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        btnLogout.setForeground(new Color(220, 38, 38));
+        btnLogout.setBorder(BorderFactory.createEmptyBorder(8, 36, 8, 16));
+        btnLogout.setContentAreaFilled(false);
+        btnLogout.setFocusPainted(false);
+        btnLogout.setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+        btnLogout.addActionListener(e -> {
+            if (onLogout != null) onLogout.run();
+        });
+
+        return btnLogout;
     }
 }

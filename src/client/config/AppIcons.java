@@ -207,4 +207,28 @@ public class AppIcons {
 
         g.dispose();
     }
+    // Thêm hàm vẽ icon Logout vào lớp AppIcons
+    public static void drawLogoutIcon(Graphics2D g2, int x, int y, int size, Color color) {
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(color);
+        g2.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+
+        int pad = size / 5;
+        int left = x + pad;
+        int top = y + pad;
+        int bottom = y + size - pad;
+        int midX = x + size / 2;
+        int midY = y + size / 2;
+        int right = x + size - pad;
+
+        // Vẽ khung cửa bên trái (hình chữ C vuông)
+        g2.drawLine(midX, top, left, top);
+        g2.drawLine(left, top, left, bottom);
+        g2.drawLine(left, bottom, midX, bottom);
+
+        // Vẽ mũi tên hướng sang phải
+        g2.drawLine(midX - 2, midY, right, midY);
+        g2.drawLine(right - 4, midY - 4, right, midY);
+        g2.drawLine(right - 4, midY + 4, right, midY);
+    }
 }

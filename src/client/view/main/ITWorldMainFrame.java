@@ -5,7 +5,9 @@ import client.network.ClientNetworkService;
 import client.network.PeerService;
 import client.presenter.ChatPresenter;
 import client.presenter.FeedPresenter;
+import client.presenter.LoginPresenter;
 import client.presenter.ProfilePresenter;
+import client.view.auth.LoginGUI;
 import client.view.chat.ChatAreaPanel;
 import client.view.feed.FeedPanel;
 import client.view.network_ui.DevNetworkPanel;
@@ -114,13 +116,15 @@ public class ITWorldMainFrame extends JFrame {
                 myUsername,
                 profilePresenter::updateProfile,
                 profilePresenter::toggleFollow,
-                profilePresenter::loadProfile
+                profilePresenter::loadProfile,
+                this::handleLogout
         );
         profilePresenter.setViews(profilePanel, devNetworkPanel);
         cardsPanel.add(profilePanel, "PROFILE");
 
-        // 2. Navigation Rail (Bên trái)
+        // 2. Navigation Rail (Giữ nguyên 2 tham số như ban đầu để hết lỗi đỏ)
         navRail = new NavigationRail(myUsername, this::switchTab);
+
         root.add(navRail, BorderLayout.WEST);
         root.add(cardsPanel, BorderLayout.CENTER);
 
@@ -277,5 +281,31 @@ public class ITWorldMainFrame extends JFrame {
         }
         sidebar.selectUser(username);
         chatPresenter.selectUser(username);
+    }
+
+    private void handleLogout() {
+        int confirm = JOptionPane.showConfirmDialog(
+                this,
+                "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản @" + myUsername + "?",
+                "Xác nhận đăng xuất",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+
+        if (confirm == JOptionPane.YES_OPTION) {
+            // 1. Đóng P2P ServerSocket và Socket kết nối tới Server
+            PeerService.stopPeerServer();
+            ClientNetworkService.disconnect(socket, in, out);
+
+            // 2. Đóng cửa sổ chính hiện tại
+            this.dispose();
+
+            // 3. Khởi tạo lại màn hình Đăng nhập trên Swing EDT
+            SwingUtilities.invokeLater(() -> {
+                LoginGUI loginGUI = new LoginGUI();
+                new LoginPresenter(loginGUI);
+                loginGUI.setVisible(true);
+            });
+        }
     }
 }

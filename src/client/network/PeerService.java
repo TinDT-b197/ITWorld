@@ -8,6 +8,8 @@ import java.net.Socket;
  * Tầng truyền nhận dữ liệu trực tiếp Peer-to-Peer (P2P File Transfer)
  */
 public class PeerService {
+    private static ServerSocket peerServerSocket;
+
     public interface FileCallback {
         void onFileSent(String receiver, String fileName, String filePath);
         void onFileReceived(String sender, String fileName, String filePath);
@@ -25,6 +27,15 @@ public class PeerService {
         });
         t.setDaemon(true);
         t.start();
+    }
+
+    public static void stopPeerServer() {
+        try {
+            if (peerServerSocket != null && !peerServerSocket.isClosed()) {
+                peerServerSocket.close();
+            }
+        } catch (IOException ignored) {
+        }
     }
 
     private static void receiveFile(Socket s, FileCallback callback) {

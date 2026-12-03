@@ -5,6 +5,7 @@ import model.*;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.net.Socket;
 import java.util.List;
 
 /**
@@ -147,6 +148,15 @@ public class ClientNetworkService {
             out.reset();
             out.writeObject(msg);
             out.flush();
+        }
+    }
+
+    public static void disconnect(Socket socket, ObjectInputStream in, ObjectOutputStream out) {
+        try {
+            if (out != null) out.close();
+            if (in != null) in.close();
+            if (socket != null && !socket.isClosed()) socket.close();
+        } catch (IOException ignored) {
         }
     }
 }

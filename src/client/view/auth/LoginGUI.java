@@ -59,7 +59,7 @@ public class LoginGUI extends JFrame {
 
         setTitle("IT World • Nền tảng Cộng đồng Lập trình viên");
         setIconImage(AppIcons.getAppLogoImage(64));
-        setSize(440, 680);
+        setSize(450, 720);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
         setResizable(false);
@@ -80,7 +80,7 @@ public class LoginGUI extends JFrame {
         JPanel mainCard = new JPanel();
         mainCard.setLayout(new BoxLayout(mainCard, BoxLayout.Y_AXIS));
         mainCard.setBackground(Color.WHITE);
-        mainCard.setBorder(new EmptyBorder(28, 32, 28, 32));
+        mainCard.setBorder(new EmptyBorder(26, 36, 22, 36));
 
         // 1. Logo Brand Badge Vector
         JComponent lblLogo = new JComponent() {
@@ -91,8 +91,8 @@ public class LoginGUI extends JFrame {
                 g2.dispose();
             }
         };
-        lblLogo.setPreferredSize(new Dimension(56, 56));
-        lblLogo.setMaximumSize(new Dimension(56, 56));
+        lblLogo.setPreferredSize(new Dimension(54, 54));
+        lblLogo.setMaximumSize(new Dimension(54, 54));
         lblLogo.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         // 2. Tiêu đề
@@ -107,7 +107,7 @@ public class LoginGUI extends JFrame {
         lblSub.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         // 3. Thanh gạt Chế độ Đăng nhập / Đăng ký
-        JPanel tabSwitcher = new JPanel(new GridLayout(1, 2, 8, 0));
+        JPanel tabSwitcher = new JPanel(new GridLayout(1, 2, 10, 0));
         tabSwitcher.setOpaque(false);
         tabSwitcher.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
         tabSwitcher.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -123,6 +123,7 @@ public class LoginGUI extends JFrame {
 
         // 4. Alert Banner
         alertBanner = new AlertBanner();
+        alertBanner.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         // 5. Container biểu mẫu chuyển đổi động (CardLayout)
         formCardLayout = new CardLayout();
@@ -148,17 +149,18 @@ public class LoginGUI extends JFrame {
         });
 
         mainCard.add(lblLogo);
-        mainCard.add(Box.createVerticalStrut(10));
+        mainCard.add(Box.createVerticalStrut(8));
         mainCard.add(lblTitle);
         mainCard.add(Box.createVerticalStrut(2));
         mainCard.add(lblSub);
         mainCard.add(Box.createVerticalStrut(18));
         mainCard.add(tabSwitcher);
-        mainCard.add(Box.createVerticalStrut(12));
+        mainCard.add(Box.createVerticalStrut(10));
         mainCard.add(alertBanner);
-        mainCard.add(Box.createVerticalStrut(8));
+        mainCard.add(Box.createVerticalStrut(6));
         mainCard.add(formContainer);
         mainCard.add(Box.createVerticalGlue());
+        mainCard.add(Box.createVerticalStrut(10));
         mainCard.add(lblServerConfig);
 
         add(mainCard);
@@ -170,17 +172,16 @@ public class LoginGUI extends JFrame {
         p.setOpaque(false);
 
         p.add(createFieldHeader("TÊN TÀI KHOẢN"));
-        p.add(Box.createVerticalStrut(4));
-        txtLoginUser = new ModernInput("user", "Nhập username của bạn", "dev_master");
+        p.add(Box.createVerticalStrut(5));
+        txtLoginUser = new ModernInput("user", "Nhập username của bạn", "");
         p.add(txtLoginUser);
         p.add(Box.createVerticalStrut(14));
 
         p.add(createFieldHeader("MẬT KHẨU"));
-        p.add(Box.createVerticalStrut(4));
+        p.add(Box.createVerticalStrut(5));
         txtLoginPass = new ModernPasswordInput("lock", "Nhập mật khẩu");
-        txtLoginPass.setText("123456");
         p.add(txtLoginPass);
-        p.add(Box.createVerticalStrut(20));
+        p.add(Box.createVerticalStrut(22));
 
         btnLoginSubmit = new ModernButton("Đăng nhập vào hệ thống");
         btnLoginSubmit.addActionListener(e -> processLogin());
@@ -196,7 +197,7 @@ public class LoginGUI extends JFrame {
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.setOpaque(false);
 
-        p.add(createFieldHeader("TÊN TÀI KHOẢN (DUY NHẤT)"));
+        p.add(createFieldHeader("TÊN TÀI KHOẢN"));
         p.add(Box.createVerticalStrut(4));
         txtRegUser = new ModernInput("user", "Tên đăng nhập (vd: alex_dev)", "");
         p.add(txtRegUser);
@@ -220,10 +221,7 @@ public class LoginGUI extends JFrame {
                 "Solution Architect",
                 "DevOps / Cloud Engineer"
         };
-        cbRegLevel = new JComboBox<>(levels);
-        cbRegLevel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        cbRegLevel.setBackground(Color.WHITE);
-        cbRegLevel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+        cbRegLevel = createStyledComboBox(levels);
         p.add(cbRegLevel);
         p.add(Box.createVerticalStrut(10));
 
@@ -244,6 +242,41 @@ public class LoginGUI extends JFrame {
         p.add(btnRegSubmit);
 
         return p;
+    }
+
+    private JComboBox<String> createStyledComboBox(String[] items) {
+        JComboBox<String> cb = new JComboBox<>(items);
+        cb.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        cb.setForeground(COLOR_TEXT_MAIN);
+        cb.setBackground(new Color(248, 250, 252));
+        cb.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+        cb.setPreferredSize(new Dimension(0, 38));
+        cb.setAlignmentX(Component.LEFT_ALIGNMENT);
+        cb.setFocusable(false);
+        cb.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        cb.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(COLOR_BORDER, 1, true),
+                new EmptyBorder(2, 8, 2, 6)
+        ));
+
+        cb.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean isSelected, boolean cellHasFocus) {
+                JLabel lbl = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                lbl.setBorder(new EmptyBorder(6, 10, 6, 10));
+                lbl.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+                if (isSelected) {
+                    lbl.setBackground(new Color(239, 246, 255));
+                    lbl.setForeground(COLOR_PRIMARY);
+                } else {
+                    lbl.setBackground(Color.WHITE);
+                    lbl.setForeground(COLOR_TEXT_MAIN);
+                }
+                return lbl;
+            }
+        });
+        return cb;
     }
 
     private JButton createTabButton(String title, boolean active) {
@@ -529,7 +562,7 @@ public class LoginGUI extends JFrame {
             setOpaque(false);
             setBorder(new EmptyBorder(6, 12, 6, 12));
             setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
-            setAlignmentX(Component.LEFT_ALIGNMENT);
+            setAlignmentX(Component.CENTER_ALIGNMENT);
             setVisible(false);
 
             lblMsg = new JLabel("Cảnh báo", SwingConstants.CENTER);

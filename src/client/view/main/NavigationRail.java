@@ -22,6 +22,7 @@ public class NavigationRail extends JPanel {
     private final List<RailButton> buttons = new ArrayList<>();
     private String selectedTab = "FEED";
 
+
     public NavigationRail(String username, Consumer<String> onTabSelected) {
         this.currentUsername = username;
         this.onTabSelected = onTabSelected;
@@ -102,6 +103,7 @@ public class NavigationRail extends JPanel {
 
         // Chọn mặc định FEED (không kích hoạt callback khi đang dựng giao diện)
         setSelectedTabOnly("FEED");
+
     }
 
     public void setSelectedTabOnly(String tabId) {

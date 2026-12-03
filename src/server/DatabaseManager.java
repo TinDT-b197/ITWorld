@@ -17,7 +17,7 @@ public class DatabaseManager {
     private static boolean isConnected = false;
 
     // Cấu hình kết nối MySQL mặc định của XAMPP
-    private static String dbUrl = "jdbc:mysql://localhost:3306/" + DB_NAME + "?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8";
+    private static String dbUrl = "jdbc:mysql://localhost:3306/" + DB_NAME + "?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&characterEncoding=UTF-8";
     private static String dbUser = "root";
     private static String dbPass = "root";
 
@@ -39,11 +39,11 @@ public class DatabaseManager {
 
         // Thử kết nối đến MySQL Server (không chỉ định database trước để tạo nếu chưa có)
         String[] possibleUrls = {
-                "jdbc:mysql://localhost:3306/?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true",
-                "jdbc:mysql://localhost:3307/?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true",
-                "jdbc:mysql://127.0.0.1:3306/?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
+                "jdbc:mysql://localhost:3306/?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true",
+                "jdbc:mysql://localhost:3307/?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true",
+                "jdbc:mysql://127.0.0.1:3306/?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true"
         };
-        String[] possiblePass = {"", "root", "123456"};
+        String[] possiblePass = {"", "root", "root"};
 
         Connection conn = null;
         for (String url : possibleUrls) {
@@ -53,7 +53,7 @@ public class DatabaseManager {
                     if (conn != null) {
                         dbPass = pass;
                         int port = url.contains("3307") ? 3307 : 3306;
-                        dbUrl = "jdbc:mysql://localhost:" + port + "/" + DB_NAME + "?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8";
+                        dbUrl = "jdbc:mysql://localhost:" + port + "/" + DB_NAME + "?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&characterEncoding=UTF-8";
                         break;
                     }
                 } catch (Exception ignored) {}
