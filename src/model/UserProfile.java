@@ -16,7 +16,9 @@ public class UserProfile implements Serializable {
     private int followersCount;
     private int followingCount;
     private int postsCount;
-    private boolean isFollowing; // Trạng thái người xem hiện tại có đang follow người này không
+    private boolean isFollowing;  // Trạng thái người xem hiện tại có đang follow người này không
+    private boolean isFollowedBy; // Trạng thái người này có đang follow người xem hiện tại không
+    private boolean isFriend;     // Trạng thái bạn bè (cả hai follow lẫn nhau)
 
     public UserProfile(String username) {
         this.username = username;
@@ -29,6 +31,8 @@ public class UserProfile implements Serializable {
         this.followingCount = 0;
         this.postsCount = 0;
         this.isFollowing = false;
+        this.isFollowedBy = false;
+        this.isFriend = false;
     }
 
     public List<String> getTechStackList() {
@@ -74,4 +78,10 @@ public class UserProfile implements Serializable {
 
     public boolean isFollowing() { return isFollowing; }
     public void setFollowing(boolean following) { isFollowing = following; }
+
+    public boolean isFollowedBy() { return isFollowedBy; }
+    public void setFollowedBy(boolean followedBy) { isFollowedBy = followedBy; }
+
+    public boolean isFriend() { return isFriend; }
+    public void setFriend(boolean friend) { isFriend = friend; }
 }

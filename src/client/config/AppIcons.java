@@ -231,4 +231,33 @@ public class AppIcons {
         g2.drawLine(right - 4, midY - 4, right, midY);
         g2.drawLine(right - 4, midY + 4, right, midY);
     }
+
+    /**
+     * Tạo Icon dấu tích Vector (chống lỗi ô vuông Unicode trên Windows Swing)
+     */
+    public static Icon getCheckIcon(int size, Color color) {
+        return new Icon() {
+            @Override
+            public void paintIcon(Component c, Graphics g, int x, int y) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(color);
+                g2.setStroke(new BasicStroke(Math.max(1.6f, size / 7.5f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+
+                float s = size / 14.0f;
+                Path2D check = new Path2D.Float();
+                check.moveTo(x + 2.5f * s, y + 7.5f * s);
+                check.lineTo(x + 5.5f * s, y + 10.5f * s);
+                check.lineTo(x + 11.5f * s, y + 3.5f * s);
+                g2.draw(check);
+                g2.dispose();
+            }
+
+            @Override
+            public int getIconWidth() { return size; }
+
+            @Override
+            public int getIconHeight() { return size; }
+        };
+    }
 }

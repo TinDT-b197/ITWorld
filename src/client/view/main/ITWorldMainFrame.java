@@ -213,6 +213,17 @@ public class ITWorldMainFrame extends JFrame {
             }
 
             @Override
+            public void onChatError(String targetUser, String errorMsg) {
+                SwingUtilities.invokeLater(() -> {
+                    if (sidebar != null && targetUser != null && targetUser.equals(sidebar.getSelectedUser())) {
+                        chatPresenter.onPeerError(targetUser, errorMsg);
+                    } else {
+                        JOptionPane.showMessageDialog(ITWorldMainFrame.this, errorMsg, "Thông báo", JOptionPane.WARNING_MESSAGE);
+                    }
+                });
+            }
+
+            @Override
             public void onFeedReceived(List<Post> posts) {
                 feedPresenter.onFeedReceived(posts);
             }
@@ -272,6 +283,16 @@ public class ITWorldMainFrame extends JFrame {
     }
 
     public void startDirectChatWith(String username) {
+        if (!sidebar.selectUser(username)) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Bạn chỉ có thể nhắn tin với bạn bè (cả hai theo dõi nhau) đang trực tuyến.\n" +
+                    "Hãy kiểm tra trạng thái kết bạn hoặc đợi @" + username + " trực tuyến.",
+                    "Không thể mở cuộc trò chuyện",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
         isSwitchingTab = true;
         try {
             navRail.selectTab("CHAT");
@@ -279,7 +300,6 @@ public class ITWorldMainFrame extends JFrame {
         } finally {
             isSwitchingTab = false;
         }
-        sidebar.selectUser(username);
         chatPresenter.selectUser(username);
     }
 

@@ -185,22 +185,45 @@ public class ClientHandler extends Thread {
     }
 
     private void handleTextMessage(Message message) {
+        String sender = currentUser != null ? currentUser.getUsername() : message.getSender();
         String receiverName = message.getReceiver();
+
+        if (!DatabaseManager.isMutualFriend(sender, receiverName)) {
+            System.out.println("🚫 Chặn tin nhắn từ @" + sender + " tới @" + receiverName + " (chưa là bạn bè)");
+            Message err = new Message(MessageType.CHAT_ERROR, "server", receiverName);
+            err.setContent("Chỉ bạn bè (theo dõi nhau) mới có thể nhắn tin cho nhau!");
+            sendMessage(err);
+            return;
+        }
+
         if (Server.onlineClients.containsKey(receiverName)) {
             Server.onlineClients.get(receiverName).sendMessage(message);
         } else {
             System.out.println("⚠️ Không tìm thấy người nhận chat: " + receiverName);
+            Message err = new Message(MessageType.CHAT_ERROR, "server", receiverName);
+            err.setContent("@" + receiverName + " hiện đang ngoại tuyến.");
+            sendMessage(err);
         }
     }
 
     private void handleGetIpRequest(Message message) {
+        String sender = currentUser != null ? currentUser.getUsername() : message.getSender();
         String targetUsername = message.getReceiver();
+
+        if (!DatabaseManager.isMutualFriend(sender, targetUsername)) {
+            System.out.println("🚫 Chặn truyền file P2P từ @" + sender + " tới @" + targetUsername + " (chưa là bạn bè)");
+            Message err = new Message(MessageType.CHAT_ERROR, "server", targetUsername);
+            err.setContent("Chỉ bạn bè (theo dõi nhau) mới có thể gửi tệp P2P cho nhau!");
+            sendMessage(err);
+            return;
+        }
+
         if (Server.onlineClients.containsKey(targetUsername)) {
             User targetUser = Server.onlineClients.get(targetUsername).currentUser;
-            Message response = new Message(MessageType.GET_IP_RESPONSE, "server", message.getSender());
+            Message response = new Message(MessageType.GET_IP_RESPONSE, "server", sender);
             response.setPayload(targetUser);
             this.sendMessage(response);
-            System.out.println("-> Cấp thông tin P2P của @" + targetUsername + " cho @" + message.getSender());
+            System.out.println("-> Cấp thông tin P2P của @" + targetUsername + " cho @" + sender);
         }
     }
 
@@ -315,12 +338,25 @@ public class ClientHandler extends Thread {
     private void handleToggleFollow(Message message) {
         String targetUser = message.getContent();
         String follower = currentUser != null ? currentUser.getUsername() : message.getSender();
+        if (targetUser == null || targetUser.equals(follower)) return;
+
         boolean isNowFollowing = DatabaseManager.toggleFollow(follower, targetUser);
 
         Message resp = new Message(MessageType.TOGGLE_FOLLOW_RESPONSE, "server", follower);
         resp.setContent(targetUser);
         resp.setPayload(isNowFollowing);
         sendMessage(resp);
+
+        // Cập nhật ngay danh sách bạn bè có thể chat cho các client đang online
+        Server.broadcastUserList();
+
+        // Đẩy lại danh sách cộng đồng cho đối phương (nếu đang online) để cập nhật nút Follow lại / Bạn bè
+        ClientHandler targetHandler = Server.onlineClients.get(targetUser);
+        if (targetHandler != null) {
+            Message devMsg = new Message(MessageType.GET_DEV_LIST_RESPONSE, "server", targetUser);
+            devMsg.setPayload(DatabaseManager.getDevList(targetUser));
+            targetHandler.sendMessage(devMsg);
+        }
     }
 
     private void handleGetDevList() {
