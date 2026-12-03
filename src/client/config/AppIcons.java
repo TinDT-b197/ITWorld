@@ -231,4 +231,23 @@ public class AppIcons {
         g2.drawLine(right - 4, midY - 4, right, midY);
         g2.drawLine(right - 4, midY + 4, right, midY);
     }
+    public static void drawBellIcon(Graphics2D g2, int x, int y, int size, Color color) {
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(color);
+        g2.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+
+        int cx = x + size / 2;
+        int top = y + 3;
+        int bottom = y + size - 6;
+        int bellWidth = size - 8;
+
+        // Thân chuông
+        g2.drawArc(cx - bellWidth / 2, top, bellWidth, bellWidth, 0, 180);
+        g2.drawLine(cx - bellWidth / 2, top + bellWidth / 2, cx - bellWidth / 2 - 2, bottom);
+        g2.drawLine(cx + bellWidth / 2, top + bellWidth / 2, cx + bellWidth / 2 + 2, bottom);
+        g2.drawLine(cx - bellWidth / 2 - 2, bottom, cx + bellWidth / 2 + 2, bottom);
+
+        // Quả lắc chuông bên dưới
+        g2.drawArc(cx - 2, bottom, 4, 4, 180, 180);
+    }
 }

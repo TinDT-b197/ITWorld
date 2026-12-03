@@ -40,6 +40,7 @@ public class ITWorldMainFrame extends JFrame {
     // Các phân hệ Views
     private FeedPanel feedPanel;
     private DevNetworkPanel devNetworkPanel;
+    private NotificationPanel notificationPanel;
     private ProfilePanel profilePanel;
     private SidebarPanel sidebar;
     private ChatAreaPanel chatArea;
@@ -111,7 +112,11 @@ public class ITWorldMainFrame extends JFrame {
         );
         cardsPanel.add(devNetworkPanel, "NETWORK");
 
-        // Tab 4: PROFILE
+        // Tab 4: NOTIFICATION
+        notificationPanel = new NotificationPanel();
+        cardsPanel.add(notificationPanel, "NOTIFICATION");
+
+        // Tab 5: PROFILE
         profilePanel = new ProfilePanel(
                 myUsername,
                 profilePresenter::updateProfile,
@@ -122,9 +127,8 @@ public class ITWorldMainFrame extends JFrame {
         profilePresenter.setViews(profilePanel, devNetworkPanel);
         cardsPanel.add(profilePanel, "PROFILE");
 
-        // 2. Navigation Rail (Giữ nguyên 2 tham số như ban đầu để hết lỗi đỏ)
+        // 2. Navigation Rail (Bên trái)
         navRail = new NavigationRail(myUsername, this::switchTab);
-
         root.add(navRail, BorderLayout.WEST);
         root.add(cardsPanel, BorderLayout.CENTER);
 
@@ -157,6 +161,8 @@ public class ITWorldMainFrame extends JFrame {
                 feedPresenter.loadFeed(false);
             } else if ("NETWORK".equals(tabId)) {
                 profilePresenter.loadDevList();
+            } else if ("NOTIFICATION".equals(tabId)) {
+                navRail.clearUnreadNotifications();
             } else if ("PROFILE".equals(tabId)) {
                 profilePresenter.loadProfile(myUsername);
             }
@@ -251,6 +257,15 @@ public class ITWorldMainFrame extends JFrame {
             public void onDevListReceived(List<UserProfile> devs) {
                 profilePresenter.onDevListReceived(devs);
             }
+
+            @Override
+            public void onNotificationReceived(String sender, String content) {
+                ToastNotification.showToast(ITWorldMainFrame.this, "Thông báo mới từ IT World", content);
+                notificationPanel.addNotification(content);
+                navRail.incrementUnreadNotifications();
+                feedPresenter.loadFeed(false);
+                profilePresenter.loadProfile(myUsername);
+            }
         });
     }
 
@@ -293,14 +308,10 @@ public class ITWorldMainFrame extends JFrame {
         );
 
         if (confirm == JOptionPane.YES_OPTION) {
-            // 1. Đóng P2P ServerSocket và Socket kết nối tới Server
             PeerService.stopPeerServer();
             ClientNetworkService.disconnect(socket, in, out);
-
-            // 2. Đóng cửa sổ chính hiện tại
             this.dispose();
 
-            // 3. Khởi tạo lại màn hình Đăng nhập trên Swing EDT
             SwingUtilities.invokeLater(() -> {
                 LoginGUI loginGUI = new LoginGUI();
                 new LoginPresenter(loginGUI);

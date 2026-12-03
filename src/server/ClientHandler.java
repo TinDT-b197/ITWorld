@@ -155,7 +155,6 @@ public class ClientHandler extends Thread {
         String username = (user != null) ? user.getUsername() : message.getSender();
         String password = message.getPassword();
 
-        // 1. Kiểm tra xác thực mật khẩu qua CSDL XAMPP MySQL
         String authError = DatabaseManager.authenticateUser(username, password);
         Message resp = new Message(MessageType.LOGIN_RESPONSE, "server", username);
 
@@ -167,7 +166,6 @@ public class ClientHandler extends Thread {
             return;
         }
 
-        // 2. Xác thực thành công
         this.currentUser = user;
         Server.onlineClients.put(currentUser.getUsername(), this);
         System.out.println("✅ Đăng nhập: @" + currentUser.getUsername() + " (IP: " + currentUser.getIpAddress() + " | Port P2P: " + currentUser.getPeerPort() + ")");
@@ -180,7 +178,6 @@ public class ClientHandler extends Thread {
         resp.setPayload(myProfile);
         sendMessage(resp);
 
-        // Thông báo danh sách online
         Server.broadcastUserList();
     }
 
@@ -221,12 +218,10 @@ public class ClientHandler extends Thread {
                 DatabaseManager.createPost(post);
                 System.out.println("📝 Bài viết mới từ @" + post.getAuthor() + ": " + post.getTitle());
 
-                // Trả lời cho người đăng
                 Message resp = new Message(MessageType.CREATE_POST_RESPONSE, "server", post.getAuthor());
                 resp.setPayload(post);
                 sendMessage(resp);
 
-                // Broadcast cập nhật Bảng tin cho tất cả user online
                 for (ClientHandler client : Server.onlineClients.values()) {
                     if (client != null && client.currentUser != null) {
                         try {
@@ -255,6 +250,12 @@ public class ClientHandler extends Thread {
         resp.setContent(postId);
         resp.setPayload(liked);
         sendMessage(resp);
+
+        // Gửi thông báo real-time cho tác giả bài viết khi có lượt thích mới
+        if (liked) {
+            String postAuthor = findPostAuthor(postId, username);
+            pushNotificationToUser(postAuthor, username, "@" + username + " đã thích bài viết của bạn.");
+        }
     }
 
     private void handleAddComment(Message message) {
@@ -266,6 +267,14 @@ public class ClientHandler extends Thread {
                 Message resp = new Message(MessageType.ADD_COMMENT_RESPONSE, "server", comment.getAuthor());
                 resp.setPayload(comment);
                 sendMessage(resp);
+
+                // Gửi thông báo real-time cho tác giả bài viết
+                String postAuthor = findPostAuthor(comment.getPostId(), comment.getAuthor());
+                pushNotificationToUser(
+                        postAuthor,
+                        comment.getAuthor(),
+                        "@" + comment.getAuthor() + " đã bình luận bài viết của bạn: \"" + comment.getContent() + "\""
+                );
 
                 // Thông báo cập nhật feed cho mọi người
                 for (ClientHandler client : Server.onlineClients.values()) {
@@ -321,6 +330,34 @@ public class ClientHandler extends Thread {
         resp.setContent(targetUser);
         resp.setPayload(isNowFollowing);
         sendMessage(resp);
+
+        // Gửi thông báo real-time khi có người theo dõi mới
+        if (isNowFollowing) {
+            pushNotificationToUser(targetUser, follower, "@" + follower + " đã bắt đầu theo dõi bạn.");
+        }
+    }
+
+    private String findPostAuthor(String postId, String viewer) {
+        if (postId == null) return null;
+        List<Post> posts = DatabaseManager.getFeed(viewer, false);
+        for (Post p : posts) {
+            if (postId.equals(p.getId())) {
+                return p.getAuthor();
+            }
+        }
+        return null;
+    }
+
+    private void pushNotificationToUser(String targetUsername, String actorUsername, String messageText) {
+        if (targetUsername == null || targetUsername.equalsIgnoreCase(actorUsername)) {
+            return; // Không gửi thông báo cho chính mình
+        }
+        ClientHandler targetHandler = Server.onlineClients.get(targetUsername);
+        if (targetHandler != null) {
+            Message notif = new Message(MessageType.NOTIFICATION, actorUsername, targetUsername);
+            notif.setContent(messageText);
+            targetHandler.sendMessage(notif);
+        }
     }
 
     private void handleGetDevList() {
