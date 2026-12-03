@@ -250,4 +250,24 @@ public class AppIcons {
         // Quả lắc chuông bên dưới
         g2.drawArc(cx - 2, bottom, 4, 4, 180, 180);
     }
+    public static Icon getCheckIcon(int size, Color color) {
+        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g2 = img.createGraphics();
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(color);
+        g2.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+
+        int x1 = Math.round(size * 0.2f);
+        int y1 = Math.round(size * 0.55f);
+        int x2 = Math.round(size * 0.42f);
+        int y2 = Math.round(size * 0.78f);
+        int x3 = Math.round(size * 0.82f);
+        int y3 = Math.round(size * 0.25f);
+
+        g2.drawLine(x1, y1, x2, y2);
+        g2.drawLine(x2, y2, x3, y3);
+        g2.dispose();
+
+        return new ImageIcon(img);
+    }
 }
