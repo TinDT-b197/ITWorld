@@ -231,33 +231,23 @@ public class AppIcons {
         g2.drawLine(right - 4, midY - 4, right, midY);
         g2.drawLine(right - 4, midY + 4, right, midY);
     }
+    public static void drawBellIcon(Graphics2D g2, int x, int y, int size, Color color) {
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(color);
+        g2.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
 
-    /**
-     * Tạo Icon dấu tích Vector (chống lỗi ô vuông Unicode trên Windows Swing)
-     */
-    public static Icon getCheckIcon(int size, Color color) {
-        return new Icon() {
-            @Override
-            public void paintIcon(Component c, Graphics g, int x, int y) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(color);
-                g2.setStroke(new BasicStroke(Math.max(1.6f, size / 7.5f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        int cx = x + size / 2;
+        int top = y + 3;
+        int bottom = y + size - 6;
+        int bellWidth = size - 8;
 
-                float s = size / 14.0f;
-                Path2D check = new Path2D.Float();
-                check.moveTo(x + 2.5f * s, y + 7.5f * s);
-                check.lineTo(x + 5.5f * s, y + 10.5f * s);
-                check.lineTo(x + 11.5f * s, y + 3.5f * s);
-                g2.draw(check);
-                g2.dispose();
-            }
+        // Thân chuông
+        g2.drawArc(cx - bellWidth / 2, top, bellWidth, bellWidth, 0, 180);
+        g2.drawLine(cx - bellWidth / 2, top + bellWidth / 2, cx - bellWidth / 2 - 2, bottom);
+        g2.drawLine(cx + bellWidth / 2, top + bellWidth / 2, cx + bellWidth / 2 + 2, bottom);
+        g2.drawLine(cx - bellWidth / 2 - 2, bottom, cx + bellWidth / 2 + 2, bottom);
 
-            @Override
-            public int getIconWidth() { return size; }
-
-            @Override
-            public int getIconHeight() { return size; }
-        };
+        // Quả lắc chuông bên dưới
+        g2.drawArc(cx - 2, bottom, 4, 4, 180, 180);
     }
 }

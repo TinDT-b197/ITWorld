@@ -2,6 +2,7 @@ package client.network;
 
 import model.*;
 
+import javax.swing.*;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
@@ -28,6 +29,7 @@ public class ClientNetworkService {
         default void onProfileUpdated(UserProfile profile) {}
         default void onFollowUpdated(String targetUser, boolean isFollowing) {}
         default void onDevListReceived(List<UserProfile> devs) {}
+        default void onNotificationReceived(String sender, String content) {}
     }
 
     public static void startListening(ObjectInputStream in, NetworkCallback callback) {
@@ -73,6 +75,9 @@ public class ClientNetworkService {
                             break;
                         case GET_DEV_LIST_RESPONSE:
                             callback.onDevListReceived((List<UserProfile>) msg.getPayload());
+                            break;
+                        case NOTIFICATION:
+                            SwingUtilities.invokeLater(() -> callback.onNotificationReceived(msg.getSender(), msg.getContent()));
                             break;
                         default:
                             break;
