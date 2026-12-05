@@ -1,6 +1,7 @@
 package server;
 
 import model.Comment;
+import model.Notification;
 import model.Post;
 import model.UserProfile;
 
@@ -26,6 +27,7 @@ public class DatabaseManager {
     private static final List<Post> memoryPosts = Collections.synchronizedList(new ArrayList<>());
     private static final Set<String> memoryLikes = Collections.synchronizedSet(new HashSet<>()); // "postId:username"
     private static final Set<String> memoryFollows = Collections.synchronizedSet(new HashSet<>()); // "follower:following"
+    private static final List<Notification> memoryNotifications = Collections.synchronizedList(new ArrayList<>());
 
     public static synchronized void initDatabase() {
         System.out.println("-> [DatabaseManager] Đang kiểm tra kết nối XAMPP MySQL...");
@@ -166,6 +168,18 @@ public class DatabaseManager {
                 "PRIMARY KEY (`follower`, `following`), " +
                 "FOREIGN KEY (`follower`) REFERENCES `users`(`username`) ON DELETE CASCADE, " +
                 "FOREIGN KEY (`following`) REFERENCES `users`(`username`) ON DELETE CASCADE" +
+                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        // 7. Notifications
+        stmt.executeUpdate("CREATE TABLE IF NOT EXISTS `notifications` (" +
+                "`id` VARCHAR(50) NOT NULL PRIMARY KEY, " +
+                "`recipient` VARCHAR(50) NOT NULL, " +
+                "`actor` VARCHAR(50) NOT NULL, " +
+                "`content` TEXT NOT NULL, " +
+                "`target_action` VARCHAR(100), " +
+                "`is_read` BOOLEAN DEFAULT FALSE, " +
+                "`created_at_millis` BIGINT NOT NULL, " +
+                "FOREIGN KEY (`recipient`) REFERENCES `users`(`username`) ON DELETE CASCADE" +
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
         stmt.close();
@@ -788,6 +802,121 @@ public class DatabaseManager {
             list.add(getUserProfile(u, viewerUsername));
         }
         return list;
+    }
+
+    // =========================================================
+    // QUẢN LÝ THÔNG BÁO (NOTIFICATIONS)
+    // =========================================================
+
+    public static synchronized void saveNotification(Notification notif) {
+        if (notif == null) return;
+        Connection conn = getConnection();
+        if (conn != null) {
+            try {
+                PreparedStatement ps = conn.prepareStatement("INSERT INTO `notifications` " +
+                        "(`id`, `recipient`, `actor`, `content`, `target_action`, `is_read`, `created_at_millis`) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)");
+                ps.setString(1, notif.getId());
+                ps.setString(2, notif.getRecipient());
+                ps.setString(3, notif.getActor());
+                ps.setString(4, notif.getContent());
+                ps.setString(5, notif.getTargetAction());
+                ps.setBoolean(6, notif.isRead());
+                ps.setLong(7, notif.getCreatedAtMillis());
+                ps.executeUpdate();
+                ps.close();
+                conn.close();
+                return;
+            } catch (SQLException e) {
+                System.err.println("⚠️ Lỗi lưu thông báo vào MySQL: " + e.getMessage());
+            }
+        }
+
+        // Fallback
+        memoryNotifications.add(0, notif);
+    }
+
+    public static synchronized List<Notification> getNotifications(String recipient) {
+        List<Notification> list = new ArrayList<>();
+        if (recipient == null || recipient.isEmpty()) return list;
+
+        Connection conn = getConnection();
+        if (conn != null) {
+            try {
+                PreparedStatement ps = conn.prepareStatement("SELECT * FROM `notifications` WHERE `recipient` = ? ORDER BY `created_at_millis` DESC LIMIT 50");
+                ps.setString(1, recipient);
+                ResultSet rs = ps.executeQuery();
+                while (rs.next()) {
+                    list.add(new Notification(
+                            rs.getString("id"),
+                            rs.getString("recipient"),
+                            rs.getString("actor"),
+                            rs.getString("content"),
+                            rs.getString("target_action"),
+                            rs.getBoolean("is_read"),
+                            rs.getLong("created_at_millis")
+                    ));
+                }
+                rs.close();
+                ps.close();
+                conn.close();
+                return list;
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+
+        // Fallback
+        for (Notification n : memoryNotifications) {
+            if (recipient.equalsIgnoreCase(n.getRecipient())) {
+                list.add(n);
+            }
+        }
+        return list;
+    }
+
+    public static synchronized void markAllNotificationsRead(String recipient) {
+        if (recipient == null || recipient.isEmpty()) return;
+        Connection conn = getConnection();
+        if (conn != null) {
+            try {
+                PreparedStatement ps = conn.prepareStatement("UPDATE `notifications` SET `is_read` = TRUE WHERE `recipient` = ? AND `is_read` = FALSE");
+                ps.setString(1, recipient);
+                ps.executeUpdate();
+                ps.close();
+                conn.close();
+                return;
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+
+        // Fallback
+        for (Notification n : memoryNotifications) {
+            if (recipient.equalsIgnoreCase(n.getRecipient())) {
+                n.setRead(true);
+            }
+        }
+    }
+
+    public static synchronized void clearNotifications(String recipient) {
+        if (recipient == null || recipient.isEmpty()) return;
+        Connection conn = getConnection();
+        if (conn != null) {
+            try {
+                PreparedStatement ps = conn.prepareStatement("DELETE FROM `notifications` WHERE `recipient` = ?");
+                ps.setString(1, recipient);
+                ps.executeUpdate();
+                ps.close();
+                conn.close();
+                return;
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+
+        // Fallback
+        memoryNotifications.removeIf(n -> recipient.equalsIgnoreCase(n.getRecipient()));
     }
 
     private static int queryCount(Connection conn, String sql, String... params) {

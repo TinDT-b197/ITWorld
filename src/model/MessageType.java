@@ -37,5 +37,9 @@ public enum MessageType {
     TOGGLE_FOLLOW_RESPONSE, // Kết quả cập nhật trạng thái theo dõi
     GET_DEV_LIST_REQUEST,   // Lấy danh sách cộng đồng lập trình viên
     GET_DEV_LIST_RESPONSE,   // Danh sách lập trình viên trả về
-    NOTIFICATION
+    NOTIFICATION,
+    GET_NOTIFICATIONS_REQUEST,
+    GET_NOTIFICATIONS_RESPONSE,
+    MARK_NOTIFICATIONS_READ_REQUEST,
+    CLEAR_NOTIFICATIONS_REQUEST
 }

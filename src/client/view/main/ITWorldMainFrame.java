@@ -113,7 +113,14 @@ public class ITWorldMainFrame extends JFrame {
         cardsPanel.add(devNetworkPanel, "NETWORK");
 
         // Tab 4: NOTIFICATION
-        notificationPanel = new NotificationPanel();
+        notificationPanel = new NotificationPanel(
+                this::handleNotificationClick,
+                () -> {
+                    try {
+                        ClientNetworkService.clearNotifications(out, myUsername);
+                    } catch (Exception ignored) {}
+                }
+        );
         cardsPanel.add(notificationPanel, "NOTIFICATION");
 
         // Tab 5: PROFILE
@@ -162,7 +169,12 @@ public class ITWorldMainFrame extends JFrame {
             } else if ("NETWORK".equals(tabId)) {
                 profilePresenter.loadDevList();
             } else if ("NOTIFICATION".equals(tabId)) {
-                navRail.clearUnreadNotifications();
+            navRail.clearUnreadNotifications();
+            notificationPanel.markAllAsReadLocally();
+            try {
+                ClientNetworkService.markNotificationsRead(out, myUsername);
+            } catch (Exception ignored) {}
+
             } else if ("PROFILE".equals(tabId)) {
                 profilePresenter.loadProfile(myUsername);
             }
@@ -270,12 +282,29 @@ public class ITWorldMainFrame extends JFrame {
             }
 
             @Override
-            public void onNotificationReceived(String sender, String content) {
-                ToastNotification.showToast(ITWorldMainFrame.this, "Thông báo mới từ IT World", content);
-                notificationPanel.addNotification(content);
+            public void onNotificationReceived(model.Notification notif) {
+                ToastNotification.showToast(
+                        ITWorldMainFrame.this,
+                        "Thông báo mới từ IT World",
+                        notif.getContent(),
+                        () -> handleNotificationClick(notif.getTargetAction())
+                );
+                notificationPanel.addNotification(notif);
                 navRail.incrementUnreadNotifications();
                 feedPresenter.loadFeed(false);
                 profilePresenter.loadProfile(myUsername);
+            }
+
+            @Override
+            public void onNotificationsListReceived(List<model.Notification> notifications) {
+                notificationPanel.setNotifications(notifications);
+                int unread = 0;
+                if (notifications != null) {
+                    for (model.Notification n : notifications) {
+                        if (!n.isRead()) unread++;
+                    }
+                }
+                navRail.setUnreadNotifications(unread);
             }
         });
     }
@@ -284,6 +313,9 @@ public class ITWorldMainFrame extends JFrame {
         feedPresenter.loadFeed(false);
         profilePresenter.loadProfile(myUsername);
         profilePresenter.loadDevList();
+        try {
+            ClientNetworkService.requestNotifications(out, myUsername);
+        } catch (Exception ignored) {}
     }
 
     public void viewUserProfile(String username) {
@@ -337,6 +369,24 @@ public class ITWorldMainFrame extends JFrame {
                 new LoginPresenter(loginGUI);
                 loginGUI.setVisible(true);
             });
+        }
+    }
+    private void handleNotificationClick(String targetAction) {
+        if (targetAction == null || targetAction.isEmpty()) return;
+
+        if (targetAction.startsWith("POST:")) {
+            String postId = targetAction.substring("POST:".length());
+            isSwitchingTab = true;
+            try {
+                navRail.selectTab("FEED");
+                cardLayout.show(cardsPanel, "FEED");
+            } finally {
+                isSwitchingTab = false;
+            }
+            feedPanel.scrollToPost(postId);
+        } else if (targetAction.startsWith("PROFILE:")) {
+            String username = targetAction.substring("PROFILE:".length());
+            viewUserProfile(username);
         }
     }
 }

@@ -7,10 +7,8 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
 import java.util.List;
+import java.util.UUID;
 
-/**
- * Lớp xử lý luồng kết nối riêng cho từng Client kết nối đến Server
- */
 public class ClientHandler extends Thread {
     private final Socket socket;
     private ObjectOutputStream out;
@@ -28,7 +26,6 @@ public class ClientHandler extends Thread {
     @Override
     public void run() {
         try {
-            // Khởi tạo Stream
             out = new ObjectOutputStream(socket.getOutputStream());
             out.flush();
             in = new ObjectInputStream(socket.getInputStream());
@@ -38,62 +35,54 @@ public class ClientHandler extends Thread {
                 if (message == null) break;
 
                 switch (message.getType()) {
-                    // 1. Phân hệ Định danh & Xác thực (Authentication & Registration)
                     case REGISTER_REQUEST:
                         handleRegister(message);
                         break;
-
                     case LOGIN:
                         handleLogin(message);
                         break;
-
                     case TEXT_MESSAGE:
                         handleTextMessage(message);
                         break;
-
                     case GET_IP_REQUEST:
                         handleGetIpRequest(message);
                         break;
-
                     case GET_USER_LIST:
                         Server.broadcastUserList();
                         break;
-
-                    // 2. Phân hệ Bảng tin công nghệ (Newsfeed & Code Snippets)
                     case GET_FEED_REQUEST:
                         handleGetFeed(message);
                         break;
-
                     case CREATE_POST_REQUEST:
                         handleCreatePost(message);
                         break;
-
                     case LIKE_POST_REQUEST:
                         handleLikePost(message);
                         break;
-
                     case ADD_COMMENT_REQUEST:
                         handleAddComment(message);
                         break;
-
-                    // 3. Phân hệ Hồ sơ lập trình viên (Developer Profile)
                     case GET_PROFILE_REQUEST:
                         handleGetProfile(message);
                         break;
-
                     case UPDATE_PROFILE_REQUEST:
                         handleUpdateProfile(message);
                         break;
-
-                    // 4. Phân hệ Cộng đồng & Theo dõi (Follow System)
                     case TOGGLE_FOLLOW_REQUEST:
                         handleToggleFollow(message);
                         break;
-
                     case GET_DEV_LIST_REQUEST:
                         handleGetDevList();
                         break;
-
+                    case GET_NOTIFICATIONS_REQUEST:
+                        handleGetNotifications();
+                        break;
+                    case MARK_NOTIFICATIONS_READ_REQUEST:
+                        handleMarkNotificationsRead();
+                        break;
+                    case CLEAR_NOTIFICATIONS_REQUEST:
+                        handleClearNotifications();
+                        break;
                     default:
                         break;
                 }
@@ -124,10 +113,6 @@ public class ClientHandler extends Thread {
         }
     }
 
-    // =========================================================
-    // XỬ LÝ CHI TIẾT TỪNG LOẠI GÓI TIN
-    // =========================================================
-
     private void handleRegister(Message message) {
         String username = message.getSender();
         String password = message.getPassword();
@@ -141,11 +126,9 @@ public class ClientHandler extends Thread {
         if (error == null) {
             resp.setSuccess(true);
             resp.setContent("Đăng ký thành công tài khoản @" + username + "! Hãy đăng nhập ngay.");
-            System.out.println("✨ Đăng ký thành công: @" + username + " (" + itLevel + ")");
         } else {
             resp.setSuccess(false);
             resp.setContent(error);
-            System.out.println("⚠️ Đăng ký thất bại cho @" + username + ": " + error);
         }
         sendMessage(resp);
     }
@@ -162,14 +145,11 @@ public class ClientHandler extends Thread {
             resp.setSuccess(false);
             resp.setContent(authError);
             sendMessage(resp);
-            System.out.println("❌ Đăng nhập thất bại: @" + username + " - " + authError);
             return;
         }
 
         this.currentUser = user;
         Server.onlineClients.put(currentUser.getUsername(), this);
-        System.out.println("✅ Đăng nhập: @" + currentUser.getUsername() + " (IP: " + currentUser.getIpAddress() + " | Port P2P: " + currentUser.getPeerPort() + ")");
-
         DatabaseManager.upsertUser(currentUser.getUsername(), currentUser.getIpAddress(), currentUser.getPeerPort());
 
         UserProfile myProfile = DatabaseManager.getUserProfile(currentUser.getUsername(), currentUser.getUsername());
@@ -182,45 +162,22 @@ public class ClientHandler extends Thread {
     }
 
     private void handleTextMessage(Message message) {
-        String sender = currentUser != null ? currentUser.getUsername() : message.getSender();
         String receiverName = message.getReceiver();
-
-        if (!DatabaseManager.isMutualFriend(sender, receiverName)) {
-            System.out.println("🚫 Chặn tin nhắn từ @" + sender + " tới @" + receiverName + " (chưa là bạn bè)");
-            Message err = new Message(MessageType.CHAT_ERROR, "server", receiverName);
-            err.setContent("Chỉ bạn bè (theo dõi nhau) mới có thể nhắn tin cho nhau!");
-            sendMessage(err);
-            return;
-        }
-
         if (Server.onlineClients.containsKey(receiverName)) {
             Server.onlineClients.get(receiverName).sendMessage(message);
         } else {
             System.out.println("⚠️ Không tìm thấy người nhận chat: " + receiverName);
-            Message err = new Message(MessageType.CHAT_ERROR, "server", receiverName);
-            err.setContent("@" + receiverName + " hiện đang ngoại tuyến.");
-            sendMessage(err);
         }
     }
 
     private void handleGetIpRequest(Message message) {
-        String sender = currentUser != null ? currentUser.getUsername() : message.getSender();
         String targetUsername = message.getReceiver();
-
-        if (!DatabaseManager.isMutualFriend(sender, targetUsername)) {
-            System.out.println("🚫 Chặn truyền file P2P từ @" + sender + " tới @" + targetUsername + " (chưa là bạn bè)");
-            Message err = new Message(MessageType.CHAT_ERROR, "server", targetUsername);
-            err.setContent("Chỉ bạn bè (theo dõi nhau) mới có thể gửi tệp P2P cho nhau!");
-            sendMessage(err);
-            return;
-        }
-
         if (Server.onlineClients.containsKey(targetUsername)) {
             User targetUser = Server.onlineClients.get(targetUsername).currentUser;
-            Message response = new Message(MessageType.GET_IP_RESPONSE, "server", sender);
+            Message response = new Message(MessageType.GET_IP_RESPONSE, "server", message.getSender());
             response.setPayload(targetUser);
             this.sendMessage(response);
-            System.out.println("-> Cấp thông tin P2P của @" + targetUsername + " cho @" + sender);
+            System.out.println("-> Cấp thông tin P2P của @" + targetUsername + " cho @" + message.getSender());
         }
     }
 
@@ -239,27 +196,20 @@ public class ClientHandler extends Thread {
             Post post = (Post) message.getPayload();
             if (post != null) {
                 DatabaseManager.createPost(post);
-                System.out.println("📝 Bài viết mới từ @" + post.getAuthor() + ": " + post.getTitle());
-
                 Message resp = new Message(MessageType.CREATE_POST_RESPONSE, "server", post.getAuthor());
                 resp.setPayload(post);
                 sendMessage(resp);
 
                 for (ClientHandler client : Server.onlineClients.values()) {
                     if (client != null && client.currentUser != null) {
-                        try {
-                            List<Post> clientFeed = DatabaseManager.getFeed(client.currentUser.getUsername(), false);
-                            Message feedMsg = new Message(MessageType.GET_FEED_RESPONSE, "server", client.currentUser.getUsername());
-                            feedMsg.setPayload(clientFeed);
-                            client.sendMessage(feedMsg);
-                        } catch (Exception ex) {
-                            System.err.println("Lỗi gửi feed tới " + client.currentUser.getUsername() + ": " + ex.getMessage());
-                        }
+                        List<Post> clientFeed = DatabaseManager.getFeed(client.currentUser.getUsername(), false);
+                        Message feedMsg = new Message(MessageType.GET_FEED_RESPONSE, "server", client.currentUser.getUsername());
+                        feedMsg.setPayload(clientFeed);
+                        client.sendMessage(feedMsg);
                     }
                 }
             }
         } catch (Exception e) {
-            System.err.println("Lỗi xử lý CREATE_POST_REQUEST: " + e.getMessage());
             e.printStackTrace();
         }
     }
@@ -274,10 +224,9 @@ public class ClientHandler extends Thread {
         resp.setPayload(liked);
         sendMessage(resp);
 
-        // Gửi thông báo real-time cho tác giả bài viết khi có lượt thích mới
         if (liked) {
             String postAuthor = findPostAuthor(postId, username);
-            pushNotificationToUser(postAuthor, username, "@" + username + " đã thích bài viết của bạn.");
+            pushNotificationToUser(postAuthor, username, "@" + username + " đã thích bài viết của bạn.", "POST:" + postId);
         }
     }
 
@@ -291,30 +240,24 @@ public class ClientHandler extends Thread {
                 resp.setPayload(comment);
                 sendMessage(resp);
 
-                // Gửi thông báo real-time cho tác giả bài viết
                 String postAuthor = findPostAuthor(comment.getPostId(), comment.getAuthor());
                 pushNotificationToUser(
                         postAuthor,
                         comment.getAuthor(),
-                        "@" + comment.getAuthor() + " đã bình luận bài viết của bạn: \"" + comment.getContent() + "\""
+                        "@" + comment.getAuthor() + " đã bình luận bài viết của bạn: \"" + comment.getContent() + "\"",
+                        "POST:" + comment.getPostId()
                 );
 
-                // Thông báo cập nhật feed cho mọi người
                 for (ClientHandler client : Server.onlineClients.values()) {
                     if (client != null && client.currentUser != null) {
-                        try {
-                            List<Post> clientFeed = DatabaseManager.getFeed(client.currentUser.getUsername(), false);
-                            Message feedMsg = new Message(MessageType.GET_FEED_RESPONSE, "server", client.currentUser.getUsername());
-                            feedMsg.setPayload(clientFeed);
-                            client.sendMessage(feedMsg);
-                        } catch (Exception ex) {
-                            System.err.println("Lỗi gửi comment feed: " + ex.getMessage());
-                        }
+                        List<Post> clientFeed = DatabaseManager.getFeed(client.currentUser.getUsername(), false);
+                        Message feedMsg = new Message(MessageType.GET_FEED_RESPONSE, "server", client.currentUser.getUsername());
+                        feedMsg.setPayload(clientFeed);
+                        client.sendMessage(feedMsg);
                     }
                 }
             }
         } catch (Exception e) {
-            System.err.println("Lỗi xử lý ADD_COMMENT_REQUEST: " + e.getMessage());
             e.printStackTrace();
         }
     }
@@ -336,8 +279,6 @@ public class ClientHandler extends Thread {
         UserProfile profile = (UserProfile) message.getPayload();
         if (profile != null) {
             DatabaseManager.updateUserProfile(profile);
-            System.out.println("👤 Cập nhật hồ sơ thành công: @" + profile.getUsername());
-
             Message resp = new Message(MessageType.UPDATE_PROFILE_RESPONSE, "server", profile.getUsername());
             resp.setPayload(profile);
             sendMessage(resp);
@@ -347,8 +288,6 @@ public class ClientHandler extends Thread {
     private void handleToggleFollow(Message message) {
         String targetUser = message.getContent();
         String follower = currentUser != null ? currentUser.getUsername() : message.getSender();
-        if (targetUser == null || targetUser.equals(follower)) return;
-
         boolean isNowFollowing = DatabaseManager.toggleFollow(follower, targetUser);
 
         Message resp = new Message(MessageType.TOGGLE_FOLLOW_RESPONSE, "server", follower);
@@ -356,10 +295,27 @@ public class ClientHandler extends Thread {
         resp.setPayload(isNowFollowing);
         sendMessage(resp);
 
-        // Gửi thông báo real-time khi có người theo dõi mới
         if (isNowFollowing) {
-            pushNotificationToUser(targetUser, follower, "@" + follower + " đã bắt đầu theo dõi bạn.");
+            pushNotificationToUser(targetUser, follower, "@" + follower + " đã bắt đầu theo dõi bạn.", "PROFILE:" + follower);
         }
+    }
+
+    private void handleGetNotifications() {
+        String username = currentUser != null ? currentUser.getUsername() : "";
+        List<Notification> list = DatabaseManager.getNotifications(username);
+        Message resp = new Message(MessageType.GET_NOTIFICATIONS_RESPONSE, "server", username);
+        resp.setPayload(list);
+        sendMessage(resp);
+    }
+
+    private void handleMarkNotificationsRead() {
+        String username = currentUser != null ? currentUser.getUsername() : "";
+        DatabaseManager.markAllNotificationsRead(username);
+    }
+
+    private void handleClearNotifications() {
+        String username = currentUser != null ? currentUser.getUsername() : "";
+        DatabaseManager.clearNotifications(username);
     }
 
     private String findPostAuthor(String postId, String viewer) {
@@ -373,15 +329,29 @@ public class ClientHandler extends Thread {
         return null;
     }
 
-    private void pushNotificationToUser(String targetUsername, String actorUsername, String messageText) {
+    private void pushNotificationToUser(String targetUsername, String actorUsername, String messageText, String targetAction) {
         if (targetUsername == null || targetUsername.equalsIgnoreCase(actorUsername)) {
-            return; // Không gửi thông báo cho chính mình
+            return;
         }
+        // 1. Luôn lưu xuống MySQL/Memory để user xem lại được kể cả khi offline
+        Notification notifObj = new Notification(
+                UUID.randomUUID().toString(),
+                targetUsername,
+                actorUsername,
+                messageText,
+                targetAction,
+                false,
+                System.currentTimeMillis()
+        );
+        DatabaseManager.saveNotification(notifObj);
+
+        // 2. Nếu user đang online thì bắn thông báo real-time
         ClientHandler targetHandler = Server.onlineClients.get(targetUsername);
         if (targetHandler != null) {
-            Message notif = new Message(MessageType.NOTIFICATION, actorUsername, targetUsername);
-            notif.setContent(messageText);
-            targetHandler.sendMessage(notif);
+            Message msg = new Message(MessageType.NOTIFICATION, actorUsername, targetUsername);
+            msg.setContent(messageText);
+            msg.setPayload(notifObj);
+            targetHandler.sendMessage(msg);
         }
     }
 

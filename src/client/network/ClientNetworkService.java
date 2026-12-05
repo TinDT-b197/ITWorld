@@ -9,18 +9,13 @@ import java.io.ObjectOutputStream;
 import java.net.Socket;
 import java.util.List;
 
-/**
- * Tầng dịch vụ giao tiếp mạng Client-Server qua Socket
- */
 public class ClientNetworkService {
     public interface NetworkCallback {
-        // Chat & P2P
         void onTextMessage(String sender, String content);
         void onUserListUpdated(List<User> users);
         void onGetIpResponse(User targetUser);
         default void onChatError(String targetUser, String errorMsg) {}
 
-        // IT World Features
         default void onFeedReceived(List<Post> posts) {}
         default void onPostCreated(Post post) {}
         default void onLikeUpdated(String postId, boolean isLiked) {}
@@ -29,9 +24,11 @@ public class ClientNetworkService {
         default void onProfileUpdated(UserProfile profile) {}
         default void onFollowUpdated(String targetUser, boolean isFollowing) {}
         default void onDevListReceived(List<UserProfile> devs) {}
-        default void onNotificationReceived(String sender, String content) {}
+        default void onNotificationReceived(Notification notification) {}
+        default void onNotificationsListReceived(List<Notification> notifications) {}
     }
 
+    @SuppressWarnings("unchecked")
     public static void startListening(ObjectInputStream in, NetworkCallback callback) {
         Thread listenThread = new Thread(() -> {
             try {
@@ -77,7 +74,14 @@ public class ClientNetworkService {
                             callback.onDevListReceived((List<UserProfile>) msg.getPayload());
                             break;
                         case NOTIFICATION:
-                            SwingUtilities.invokeLater(() -> callback.onNotificationReceived(msg.getSender(), msg.getContent()));
+                            if (msg.getPayload() instanceof Notification) {
+                                Notification n = (Notification) msg.getPayload();
+                                SwingUtilities.invokeLater(() -> callback.onNotificationReceived(n));
+                            }
+                            break;
+                        case GET_NOTIFICATIONS_RESPONSE:
+                            List<Notification> list = (List<Notification>) msg.getPayload();
+                            SwingUtilities.invokeLater(() -> callback.onNotificationsListReceived(list));
                             break;
                         default:
                             break;
@@ -91,8 +95,6 @@ public class ClientNetworkService {
         listenThread.start();
     }
 
-    // --- CÁC HÀM GỬI YÊU CẦU LÊN SERVER ---
-
     public static void sendText(ObjectOutputStream out, String sender, String receiver, String text) throws IOException {
         Message msg = new Message(MessageType.TEXT_MESSAGE, sender, receiver);
         msg.setContent(text);
@@ -100,8 +102,7 @@ public class ClientNetworkService {
     }
 
     public static void requestIp(ObjectOutputStream out, String sender, String receiver) throws IOException {
-        Message msg = new Message(MessageType.GET_IP_REQUEST, sender, receiver);
-        sendMessage(out, msg);
+        sendMessage(out, new Message(MessageType.GET_IP_REQUEST, sender, receiver));
     }
 
     public static void requestFeed(ObjectOutputStream out, String sender, boolean followingOnly) throws IOException {
@@ -147,8 +148,19 @@ public class ClientNetworkService {
     }
 
     public static void requestDevList(ObjectOutputStream out, String sender) throws IOException {
-        Message msg = new Message(MessageType.GET_DEV_LIST_REQUEST, sender, "server");
-        sendMessage(out, msg);
+        sendMessage(out, new Message(MessageType.GET_DEV_LIST_REQUEST, sender, "server"));
+    }
+
+    public static void requestNotifications(ObjectOutputStream out, String sender) throws IOException {
+        sendMessage(out, new Message(MessageType.GET_NOTIFICATIONS_REQUEST, sender, "server"));
+    }
+
+    public static void markNotificationsRead(ObjectOutputStream out, String sender) throws IOException {
+        sendMessage(out, new Message(MessageType.MARK_NOTIFICATIONS_READ_REQUEST, sender, "server"));
+    }
+
+    public static void clearNotifications(ObjectOutputStream out, String sender) throws IOException {
+        sendMessage(out, new Message(MessageType.CLEAR_NOTIFICATIONS_REQUEST, sender, "server"));
     }
 
     public static synchronized void sendMessage(ObjectOutputStream out, Message msg) throws IOException {
@@ -165,7 +177,6 @@ public class ClientNetworkService {
             if (out != null) out.close();
             if (in != null) in.close();
             if (socket != null && !socket.isClosed()) socket.close();
-        } catch (IOException ignored) {
-        }
+        } catch (IOException ignored) {}
     }
 }

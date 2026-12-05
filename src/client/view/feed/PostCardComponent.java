@@ -19,6 +19,8 @@ import java.util.function.Consumer;
  * Hỗ trợ: Avatar, Huy hiệu Trình độ IT, Đoạn mã lập trình (Code Snippet) có nút Copy, Thả tim và Bình luận.
  */
 public class PostCardComponent extends JPanel {
+    private static final int CARD_WIDTH = 820;
+
     private final Post post;
     private final String currentUsername;
     private final Consumer<String> onLikeClicked;
@@ -45,9 +47,19 @@ public class PostCardComponent extends JPanel {
                 BorderFactory.createLineBorder(new Color(226, 232, 240), 1, true),
                 new EmptyBorder(18, 20, 18, 20)
         ));
-        setMaximumSize(new Dimension(860, Integer.MAX_VALUE));
 
         initUI();
+    }
+
+    @Override
+    public Dimension getPreferredSize() {
+        Dimension d = super.getPreferredSize();
+        return new Dimension(CARD_WIDTH, d.height);
+    }
+
+    @Override
+    public Dimension getMaximumSize() {
+        return new Dimension(CARD_WIDTH, getPreferredSize().height);
     }
 
     private void initUI() {
@@ -94,7 +106,7 @@ public class PostCardComponent extends JPanel {
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(new Color(239, 246, 255)); // Light Blue
+                g2.setColor(new Color(239, 246, 255));
                 g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
                 g2.setColor(new Color(191, 219, 254));
                 g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
@@ -157,7 +169,7 @@ public class PostCardComponent extends JPanel {
             for (String tag : post.getTagList()) {
                 JLabel lblTag = new JLabel(tag);
                 lblTag.setFont(new Font("Segoe UI", Font.BOLD, 11));
-                lblTag.setForeground(new Color(79, 70, 229)); // Indigo
+                lblTag.setForeground(new Color(79, 70, 229));
                 lblTag.setBackground(new Color(238, 242, 255));
                 lblTag.setOpaque(true);
                 lblTag.setBorder(new EmptyBorder(3, 8, 3, 8));
@@ -189,6 +201,11 @@ public class PostCardComponent extends JPanel {
         btnLike.setFocusPainted(false);
         btnLike.setCursor(new Cursor(Cursor.HAND_CURSOR));
         btnLike.addActionListener(e -> {
+            // Cập nhật giao diện tức thì (0ms) không chờ tải lại cả Feed
+            boolean nextLiked = !post.isLikedByMe();
+            int nextCount = nextLiked ? post.getLikesCount() + 1 : Math.max(0, post.getLikesCount() - 1);
+            updateLikeStatus(nextLiked, nextCount);
+
             if (onLikeClicked != null) onLikeClicked.accept(post.getId());
         });
         actionBar.add(btnLike);
@@ -220,10 +237,9 @@ public class PostCardComponent extends JPanel {
 
     private JPanel createCodeSnippetBox(String code, String language) {
         JPanel box = new JPanel(new BorderLayout());
-        box.setBackground(new Color(15, 23, 42)); // Slate-900 Dark Code Theme
+        box.setBackground(new Color(15, 23, 42));
         box.setBorder(BorderFactory.createLineBorder(new Color(51, 65, 85), 1));
 
-        // Code Header Bar
         JPanel codeHeader = new JPanel(new BorderLayout());
         codeHeader.setBackground(new Color(30, 41, 59));
         codeHeader.setBorder(new EmptyBorder(6, 12, 6, 12));
@@ -251,7 +267,6 @@ public class PostCardComponent extends JPanel {
 
         box.add(codeHeader, BorderLayout.NORTH);
 
-        // Code Text Area
         JTextArea txtCode = new JTextArea(code);
         txtCode.setFont(new Font("Consolas", Font.PLAIN, 13));
         txtCode.setForeground(new Color(241, 245, 249));
@@ -275,7 +290,6 @@ public class PostCardComponent extends JPanel {
     private void buildCommentsUI() {
         commentsContainer.removeAll();
 
-        // Danh sách các bình luận hiện tại
         for (Comment cmt : post.getComments()) {
             JPanel cmtRow = new JPanel(new BorderLayout(8, 0));
             cmtRow.setOpaque(false);
@@ -317,7 +331,6 @@ public class PostCardComponent extends JPanel {
             commentsContainer.add(cmtRow);
         }
 
-        // Ô nhập bình luận mới
         JPanel inputRow = new JPanel(new BorderLayout(8, 0));
         inputRow.setOpaque(false);
         inputRow.setBorder(new EmptyBorder(8, 0, 4, 0));
@@ -363,5 +376,12 @@ public class PostCardComponent extends JPanel {
         btnLike.setForeground(isLiked ? new Color(225, 29, 72) : new Color(71, 85, 105));
         btnLike.setBackground(isLiked ? new Color(255, 241, 242) : new Color(241, 245, 249));
         btnLike.repaint();
+    }
+
+    public void syncLikeFromServer(boolean isLiked) {
+        if (post.isLikedByMe() != isLiked) {
+            int correctedCount = isLiked ? post.getLikesCount() + 1 : Math.max(0, post.getLikesCount() - 1);
+            updateLikeStatus(isLiked, correctedCount);
+        }
     }
 }
