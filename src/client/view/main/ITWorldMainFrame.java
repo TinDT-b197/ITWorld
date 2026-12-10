@@ -93,6 +93,7 @@ public class ITWorldMainFrame extends JFrame {
                 feedPresenter::createPost,
                 feedPresenter::toggleLike,
                 feedPresenter::addComment,
+                feedPresenter::deleteComment,
                 this::viewUserProfile
         );
         feedPresenter.setView(feedPanel);
@@ -305,6 +306,11 @@ public class ITWorldMainFrame extends JFrame {
                     }
                 }
                 navRail.setUnreadNotifications(unread);
+            }
+
+            @Override
+            public void onCommentDeleted(String postId, String commentId) {
+                feedPresenter.onCommentDeleted(postId, commentId);
             }
         });
     }

@@ -76,6 +76,22 @@ public class FeedPresenter {
     }
 
     public void onCommentAdded(Comment comment) {
-        loadFeed(currentFollowingFilter);
+        if (view != null) {
+            SwingUtilities.invokeLater(() -> view.updatePostComment(comment));
+        }
+    }
+
+    public void deleteComment(String postId, String commentId) {
+        try {
+            ClientNetworkService.deleteComment(out, myUsername, postId, commentId);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    public void onCommentDeleted(String postId, String commentId) {
+        if (view != null) {
+            SwingUtilities.invokeLater(() -> view.removePostComment(postId, commentId));
+        }
     }
 }

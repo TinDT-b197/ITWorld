@@ -1,14 +1,15 @@
 package client.view.feed;
 
 import client.config.AppIcons;
+import model.Comment;
 import model.Post;
 
 import javax.swing.*;
+import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.util.HashMap;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -18,6 +19,7 @@ public class FeedPanel extends JPanel {
     private final Consumer<Post> onCreatePost;
     private final Consumer<String> onLikeClicked;
     private final BiConsumer<String, String> onAddComment;
+    private final BiConsumer<String, String> onDeleteComment;
     private final Consumer<String> onAuthorClicked;
 
     private JPanel postsListPanel;
@@ -26,6 +28,7 @@ public class FeedPanel extends JPanel {
     private JButton btnFilterFollowing;
     private boolean isFollowingFilter = false;
     private final Map<String, PostCardComponent> postCardMap = new HashMap<>();
+    private final Set<String> expandedCommentPostIds = new HashSet<>();
     private String pendingScrollPostId = null;
     private boolean shouldResetScroll = true;
 
@@ -34,12 +37,14 @@ public class FeedPanel extends JPanel {
                      Consumer<Post> onCreatePost,
                      Consumer<String> onLikeClicked,
                      BiConsumer<String, String> onAddComment,
+                     BiConsumer<String, String> onDeleteComment,
                      Consumer<String> onAuthorClicked) {
         this.currentUsername = currentUsername;
         this.onRefreshFeed = onRefreshFeed;
         this.onCreatePost = onCreatePost;
         this.onLikeClicked = onLikeClicked;
         this.onAddComment = onAddComment;
+        this.onDeleteComment = onDeleteComment;
         this.onAuthorClicked = onAuthorClicked;
 
         setLayout(new BorderLayout());
@@ -49,7 +54,6 @@ public class FeedPanel extends JPanel {
     }
 
     private void initUI() {
-        // Top Toolbar
         JPanel topBar = new JPanel(new BorderLayout(16, 0));
         topBar.setBackground(Color.WHITE);
         topBar.setBorder(BorderFactory.createCompoundBorder(
@@ -112,7 +116,6 @@ public class FeedPanel extends JPanel {
         topBar.add(actionsPanel, BorderLayout.EAST);
         add(topBar, BorderLayout.NORTH);
 
-        // Scrollable Posts List Area với GridBagLayout giữ trục căn giữa tuyệt đối
         postsListPanel = new JPanel();
         postsListPanel.setLayout(new BoxLayout(postsListPanel, BoxLayout.Y_AXIS));
         postsListPanel.setOpaque(false);
@@ -209,12 +212,19 @@ public class FeedPanel extends JPanel {
             postsListPanel.add(emptyState);
         } else {
             for (Post p : posts) {
+                boolean isExpanded = p.getId() != null && expandedCommentPostIds.contains(p.getId());
                 PostCardComponent card = new PostCardComponent(
                         p,
                         currentUsername,
                         onLikeClicked,
                         onAddComment,
-                        onAuthorClicked
+                        onDeleteComment,
+                        onAuthorClicked,
+                        isExpanded,
+                        (postId, expanded) -> {
+                            if (expanded) expandedCommentPostIds.add(postId);
+                            else expandedCommentPostIds.remove(postId);
+                        }
                 );
                 card.setAlignmentX(Component.CENTER_ALIGNMENT);
                 postsListPanel.add(card);
@@ -250,6 +260,22 @@ public class FeedPanel extends JPanel {
         PostCardComponent card = postCardMap.get(postId);
         if (card != null) {
             card.syncLikeFromServer(isLiked);
+        }
+    }
+
+    public void updatePostComment(Comment comment) {
+        if (comment == null || comment.getPostId() == null) return;
+        expandedCommentPostIds.add(comment.getPostId());
+        PostCardComponent card = postCardMap.get(comment.getPostId());
+        if (card != null) {
+            card.appendCommentLocally(comment);
+        }
+    }
+
+    public void removePostComment(String postId, String commentId) {
+        PostCardComponent card = postCardMap.get(postId);
+        if (card != null) {
+            card.removeCommentLocally(commentId);
         }
     }
 

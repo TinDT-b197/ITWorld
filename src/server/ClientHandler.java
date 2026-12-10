@@ -83,6 +83,9 @@ public class ClientHandler extends Thread {
                     case CLEAR_NOTIFICATIONS_REQUEST:
                         handleClearNotifications();
                         break;
+                    case DELETE_COMMENT_REQUEST:
+                        handleDeleteComment(message);
+                        break;
                     default:
                         break;
                 }
@@ -240,16 +243,71 @@ public class ClientHandler extends Thread {
                 resp.setPayload(comment);
                 sendMessage(resp);
 
-                String postAuthor = findPostAuthor(comment.getPostId(), comment.getAuthor());
-                pushNotificationToUser(
-                        postAuthor,
-                        comment.getAuthor(),
-                        "@" + comment.getAuthor() + " đã bình luận bài viết của bạn: \"" + comment.getContent() + "\"",
-                        "POST:" + comment.getPostId()
-                );
+                String actor = comment.getAuthor();
+                String rawContent = comment.getContent() != null ? comment.getContent() : "";
+                String cleanContent = stripReplyTag(rawContent);
+                String targetAction = "POST:" + comment.getPostId();
 
+                // Tập hợp những người đã nhận thông báo trong lượt bình luận này để tránh gửi trùng
+                java.util.Set<String> notifiedUsers = new java.util.HashSet<>();
+                notifiedUsers.add(actor.toLowerCase());
+
+                // 1. Lấy thông tin bài viết và danh sách bình luận hiện có
+                Post targetPost = findPostById(comment.getPostId(), actor);
+                String postAuthor = (targetPost != null) ? targetPost.getAuthor() : null;
+
+                // 2. Nếu là trả lời trực tiếp một bình luận ([reply:parentId]), ưu tiên thông báo cho chủ bình luận đó
+                String parentCommentId = extractReplyParentId(rawContent);
+                if (parentCommentId != null && targetPost != null && targetPost.getComments() != null) {
+                    for (Comment c : targetPost.getComments()) {
+                        if (parentCommentId.equals(c.getId())) {
+                            String parentAuthor = c.getAuthor();
+                            if (parentAuthor != null && !notifiedUsers.contains(parentAuthor.toLowerCase())) {
+                                notifiedUsers.add(parentAuthor.toLowerCase());
+                                pushNotificationToUser(
+                                        parentAuthor,
+                                        actor,
+                                        "@" + actor + " đã trả lời bình luận của bạn: \"" + cleanContent + "\"",
+                                        targetAction
+                                );
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                // 3. Thông báo cho chủ bài viết (nếu chưa nhận thông báo ở bước 2)
+                if (postAuthor != null && !notifiedUsers.contains(postAuthor.toLowerCase())) {
+                    notifiedUsers.add(postAuthor.toLowerCase());
+                    pushNotificationToUser(
+                            postAuthor,
+                            actor,
+                            "@" + actor + " đã bình luận bài viết của bạn: \"" + cleanContent + "\"",
+                            targetAction
+                    );
+                }
+
+                // 4. Thông báo cho tất cả những người khác đã từng bình luận trong bài viết này
+                if (targetPost != null && targetPost.getComments() != null) {
+                    for (Comment existingCmt : targetPost.getComments()) {
+                        String participant = existingCmt.getAuthor();
+                        if (participant != null && !notifiedUsers.contains(participant.toLowerCase())) {
+                            notifiedUsers.add(participant.toLowerCase());
+                            String ownerLabel = (postAuthor != null) ? "bài viết của @" + postAuthor : "bài viết bạn đã bình luận";
+                            pushNotificationToUser(
+                                    participant,
+                                    actor,
+                                    "@" + actor + " cũng đã bình luận về " + ownerLabel + ": \"" + cleanContent + "\"",
+                                    targetAction
+                            );
+                        }
+                    }
+                }
+
+                // Đồng bộ Feed cho các client đang online khác
                 for (ClientHandler client : Server.onlineClients.values()) {
-                    if (client != null && client.currentUser != null) {
+                    if (client != null && client.currentUser != null
+                            && !client.currentUser.getUsername().equals(actor)) {
                         List<Post> clientFeed = DatabaseManager.getFeed(client.currentUser.getUsername(), false);
                         Message feedMsg = new Message(MessageType.GET_FEED_RESPONSE, "server", client.currentUser.getUsername());
                         feedMsg.setPayload(clientFeed);
@@ -260,6 +318,38 @@ public class ClientHandler extends Thread {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    private Post findPostById(String postId, String viewer) {
+        if (postId == null) return null;
+        List<Post> posts = DatabaseManager.getFeed(viewer, false);
+        for (Post p : posts) {
+            if (postId.equals(p.getId())) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    private String extractReplyParentId(String raw) {
+        if (raw != null && raw.startsWith("[reply:")) {
+            int endIdx = raw.indexOf("]");
+            if (endIdx > 7) {
+                return raw.substring(7, endIdx).trim();
+            }
+        }
+        return null;
+    }
+
+    private String stripReplyTag(String raw) {
+        if (raw == null) return "";
+        if (raw.startsWith("[reply:")) {
+            int endIdx = raw.indexOf("]");
+            if (endIdx > 0 && endIdx + 1 < raw.length()) {
+                return raw.substring(endIdx + 1).trim();
+            }
+        }
+        return raw;
     }
 
     private void handleGetProfile(Message message) {
@@ -352,6 +442,27 @@ public class ClientHandler extends Thread {
             msg.setContent(messageText);
             msg.setPayload(notifObj);
             targetHandler.sendMessage(msg);
+        }
+    }
+
+    private void handleDeleteComment(Message message) {
+        String postId = message.getContent();
+        String commentId = (String) message.getPayload();
+        String requester = currentUser != null ? currentUser.getUsername() : message.getSender();
+
+        boolean deleted = DatabaseManager.deleteCommentAndReplies(postId, commentId, requester);
+        if (deleted) {
+            Message resp = new Message(MessageType.DELETE_COMMENT_RESPONSE, "server", requester);
+            resp.setContent(postId);
+            resp.setPayload(commentId);
+            resp.setSuccess(true);
+
+            // Đồng bộ cho toàn bộ client đang online
+            for (ClientHandler client : Server.onlineClients.values()) {
+                if (client != null && client.currentUser != null) {
+                    client.sendMessage(resp);
+                }
+            }
         }
     }
 

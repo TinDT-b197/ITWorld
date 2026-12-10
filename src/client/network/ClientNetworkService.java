@@ -15,6 +15,7 @@ public class ClientNetworkService {
         void onUserListUpdated(List<User> users);
         void onGetIpResponse(User targetUser);
         default void onChatError(String targetUser, String errorMsg) {}
+        default void onCommentDeleted(String postId, String commentId) {}
 
         default void onFeedReceived(List<Post> posts) {}
         default void onPostCreated(Post post) {}
@@ -82,6 +83,13 @@ public class ClientNetworkService {
                         case GET_NOTIFICATIONS_RESPONSE:
                             List<Notification> list = (List<Notification>) msg.getPayload();
                             SwingUtilities.invokeLater(() -> callback.onNotificationsListReceived(list));
+                            break;
+                        case DELETE_COMMENT_RESPONSE:
+                            if (msg.isSuccess()) {
+                                String postId = msg.getContent();
+                                String cmtId = (String) msg.getPayload();
+                                SwingUtilities.invokeLater(() -> callback.onCommentDeleted(postId, cmtId));
+                            }
                             break;
                         default:
                             break;
@@ -170,6 +178,13 @@ public class ClientNetworkService {
             out.writeObject(msg);
             out.flush();
         }
+    }
+
+    public static void deleteComment(ObjectOutputStream out, String sender, String postId, String commentId) throws IOException {
+        Message msg = new Message(MessageType.DELETE_COMMENT_REQUEST, sender, "server");
+        msg.setContent(postId);
+        msg.setPayload(commentId);
+        sendMessage(out, msg);
     }
 
     public static void disconnect(Socket socket, ObjectInputStream in, ObjectOutputStream out) {

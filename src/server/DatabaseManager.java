@@ -937,4 +937,38 @@ public class DatabaseManager {
             return 0;
         }
     }
+    public static boolean deleteCommentAndReplies(String postId, String commentId, String requester) {
+        if (commentId == null || requester == null) return false;
+        try (Connection conn = getConnection()) {
+            if (conn != null) {
+                // Kiểm tra quyền: người xóa phải là người viết cmt hoặc chủ bài viết
+                String checkSql = "SELECT c.author AS cmt_author, p.author AS post_author " +
+                        "FROM comments c JOIN posts p ON c.post_id = p.id WHERE c.id = ?";
+                try (PreparedStatement psCheck = conn.prepareStatement(checkSql)) {
+                    psCheck.setString(1, commentId);
+                    ResultSet rs = psCheck.executeQuery();
+                    if (rs.next()) {
+                        String cmtAuthor = rs.getString("cmt_author");
+                        String postAuthor = rs.getString("post_author");
+                        if (!requester.equalsIgnoreCase(cmtAuthor) && !requester.equalsIgnoreCase(postAuthor)) {
+                            return false;
+                        }
+                    }
+                }
+
+                // Xóa cả bình luận cha lẫn tất cả bình luận trả lời chứa [reply:commentId]
+                String deleteSql = "DELETE FROM comments WHERE id = ? OR (post_id = ? AND content LIKE ?)";
+                try (PreparedStatement psDel = conn.prepareStatement(deleteSql)) {
+                    psDel.setString(1, commentId);
+                    psDel.setString(2, postId);
+                    psDel.setString(3, "[reply:" + commentId + "]%");
+                    psDel.executeUpdate();
+                    return true;
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return true;
+    }
 }
