@@ -3,17 +3,19 @@ package client.view.main;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 
 public class ToastNotification extends JWindow {
 
-    public static void showToast(JFrame parent, String title, String message) {
+    public static void showToast(JFrame parent, String title, String message, Runnable onClick) {
         SwingUtilities.invokeLater(() -> {
-            ToastNotification toast = new ToastNotification(parent, title, message);
+            ToastNotification toast = new ToastNotification(parent, title, message, onClick);
             toast.display();
         });
     }
 
-    private ToastNotification(JFrame parent, String title, String message) {
+    private ToastNotification(JFrame parent, String title, String message, Runnable onClick) {
         super(parent);
         setBackground(new Color(0, 0, 0, 0));
 
@@ -23,14 +25,12 @@ public class ToastNotification extends JWindow {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-                // Đổ bóng nhẹ + Nền trắng
                 g2.setColor(new Color(15, 23, 42, 30));
                 g2.fillRoundRect(3, 4, getWidth() - 6, getHeight() - 6, 14, 14);
 
                 g2.setColor(Color.WHITE);
                 g2.fillRoundRect(0, 0, getWidth() - 4, getHeight() - 4, 14, 14);
 
-                // Viền xanh dương nhấn bên trái
                 g2.setColor(new Color(37, 99, 235));
                 g2.fillRoundRect(0, 0, 6, getHeight() - 4, 6, 6);
 
@@ -41,22 +41,31 @@ public class ToastNotification extends JWindow {
         };
         card.setOpaque(false);
         card.setBorder(new EmptyBorder(12, 16, 14, 16));
+        card.setCursor(new Cursor(Cursor.HAND_CURSOR));
 
-        JLabel lblTitle = new JLabel(title);
-        lblTitle.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        JLabel lblTitle = new JLabel(title + "  •  Xem ngay →");
+        lblTitle.setFont(new Font("Segoe UI", Font.BOLD, 12));
         lblTitle.setForeground(new Color(37, 99, 235));
 
-        JLabel lblMsg = new JLabel("<html><body style='width: 240px;'>" + message + "</body></html>");
+        JLabel lblMsg = new JLabel("<html><body style='width: 245px;'>" + message + "</body></html>");
         lblMsg.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         lblMsg.setForeground(new Color(30, 41, 59));
 
         card.add(lblTitle, BorderLayout.NORTH);
         card.add(lblMsg, BorderLayout.CENTER);
 
+        card.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                setVisible(false);
+                dispose();
+                if (onClick != null) onClick.run();
+            }
+        });
+
         setContentPane(card);
         pack();
 
-        // Đặt vị trí ở góc dưới bên phải của cửa sổ chính ITWorldMainFrame
         if (parent != null && parent.isShowing()) {
             Point parentLoc = parent.getLocationOnScreen();
             int x = parentLoc.x + parent.getWidth() - getWidth() - 24;
@@ -67,8 +76,7 @@ public class ToastNotification extends JWindow {
 
     private void display() {
         setVisible(true);
-        // Tự động đóng sau 4 giây
-        Timer timer = new Timer(4000, e -> {
+        Timer timer = new Timer(4500, e -> {
             setVisible(false);
             dispose();
         });

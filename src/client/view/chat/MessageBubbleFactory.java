@@ -9,8 +9,19 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 public class MessageBubbleFactory {
+
+    private static final Set<String> VIDEO_EXTS = new HashSet<>(Arrays.asList(
+            "mp4", "mov", "avi", "mkv", "webm", "m4v", "flv", "wmv"
+    ));
+
+    private static final Set<String> IMAGE_EXTS = new HashSet<>(Arrays.asList(
+            "png", "jpg", "jpeg", "gif", "bmp", "webp"
+    ));
 
     public static JPanel createBubble(ChatMessage msg, Component parent) {
         JPanel row = new JPanel(new BorderLayout());
@@ -44,22 +55,20 @@ public class MessageBubbleFactory {
             return row;
         }
 
-        // 2. Thẻ gửi/nhận File (CẢ 2 PHÍA ĐỀU HIỆN ĐÚNG AVATAR TÀI KHOẢN)
+        // 2. Thẻ gửi/nhận File (Video phát trực tiếp, Ảnh xem trước, hoặc Thẻ tài liệu)
         if (msg.isFile()) {
-            JPanel fileCard = createFileCard(msg, parent);
+            JComponent mediaOrFileCard = createMediaOrFileComponent(msg, parent);
             if (msg.isMe()) {
-                // Bên bạn gửi đi: Thẻ file + Avatar của chính bạn bên phải
                 JPanel rightBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
                 rightBox.setOpaque(false);
-                rightBox.add(fileCard);
+                rightBox.add(mediaOrFileCard);
                 rightBox.add(new AvatarPanel(msg.getSender(), 32, false));
                 row.add(rightBox, BorderLayout.EAST);
             } else {
-                // Bên bạn nhận về: Avatar của người gửi + Thẻ file bên trái
                 JPanel leftBox = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
                 leftBox.setOpaque(false);
                 leftBox.add(new AvatarPanel(msg.getSender(), 32, false));
-                leftBox.add(fileCard);
+                leftBox.add(mediaOrFileCard);
                 row.add(leftBox, BorderLayout.WEST);
             }
             row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
@@ -147,7 +156,67 @@ public class MessageBubbleFactory {
         return row;
     }
 
-    private static JPanel createFileCard(ChatMessage msg, Component parent) {
+    private static JComponent createMediaOrFileComponent(ChatMessage msg, Component parent) {
+        String fname = msg.getFileName() != null ? msg.getFileName() : "";
+        String ext = getFileExtension(fname);
+        File file = (msg.getFilePath() != null) ? new File(msg.getFilePath()) : null;
+
+        // 1. Nếu là VIDEO -> Trình phát Video trực tiếp ngay trên bong bóng tin nhắn
+        if (VIDEO_EXTS.contains(ext) && file != null && file.exists()) {
+            return new InlineVideoPlayerPanel(file, fname, msg.getTime(), msg.isMe(), parent);
+        }
+
+        // 2. Nếu là HÌNH ẢNH -> Hiển thị ảnh xem trước trực tiếp trong khung chat
+        if (IMAGE_EXTS.contains(ext) && file != null && file.exists()) {
+            return createInlineImageCard(file, msg, parent);
+        }
+
+        // 3. Các tệp tài liệu khác
+        return createGenericFileCard(msg, parent);
+    }
+
+    private static JPanel createInlineImageCard(File imgFile, ChatMessage msg, Component parent) {
+        JPanel card = new JPanel(new BorderLayout(0, 4));
+        card.setBackground(Color.WHITE);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(msg.isMe() ? UITheme.PRIMARY : UITheme.BORDER, 1, true),
+                new EmptyBorder(6, 6, 6, 6)
+        ));
+
+        ImageIcon rawIcon = new ImageIcon(imgFile.getAbsolutePath());
+        int w = rawIcon.getIconWidth();
+        int h = rawIcon.getIconHeight();
+        int maxW = 280;
+        int maxH = 210;
+        if (w > 0 && h > 0) {
+            double scale = Math.min((double) maxW / w, (double) maxH / h);
+            if (scale < 1.0) {
+                w = (int) (w * scale);
+                h = (int) (h * scale);
+            }
+            Image scaled = rawIcon.getImage().getScaledInstance(w, h, Image.SCALE_SMOOTH);
+            JLabel lblImg = new JLabel(new ImageIcon(scaled));
+            lblImg.setCursor(new Cursor(Cursor.HAND_CURSOR));
+            lblImg.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    try {
+                        Desktop.getDesktop().open(imgFile);
+                    } catch (Exception ignored) {}
+                }
+            });
+            card.add(lblImg, BorderLayout.CENTER);
+        }
+
+        JLabel lblMeta = new JLabel("🖼 " + msg.getFileName() + " • " + msg.getTime());
+        lblMeta.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        lblMeta.setForeground(UITheme.TEXT_MUTED);
+        card.add(lblMeta, BorderLayout.SOUTH);
+
+        return card;
+    }
+
+    private static JPanel createGenericFileCard(ChatMessage msg, Component parent) {
         JPanel card = new JPanel(new BorderLayout(12, 0)) {
             @Override
             protected void paintComponent(Graphics g) {
@@ -213,5 +282,13 @@ public class MessageBubbleFactory {
             }
         });
         return card;
+    }
+
+    private static String getFileExtension(String fileName) {
+        int dot = fileName.lastIndexOf('.');
+        if (dot >= 0 && dot < fileName.length() - 1) {
+            return fileName.substring(dot + 1).toLowerCase();
+        }
+        return "";
     }
 }

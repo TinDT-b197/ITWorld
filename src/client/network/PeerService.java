@@ -19,11 +19,12 @@ public class PeerService {
     public static void startPeerServer(int port, FileCallback callback) {
         Thread t = new Thread(() -> {
             try (ServerSocket ss = new ServerSocket(port)) {
+                peerServerSocket = ss;
                 while (true) {
                     Socket s = ss.accept();
                     receiveFile(s, callback);
                 }
-            } catch (IOException e) {}
+            } catch (IOException ignored) {}
         });
         t.setDaemon(true);
         t.start();
@@ -34,8 +35,7 @@ public class PeerService {
             if (peerServerSocket != null && !peerServerSocket.isClosed()) {
                 peerServerSocket.close();
             }
-        } catch (IOException ignored) {
-        }
+        } catch (IOException ignored) {}
     }
 
     private static void receiveFile(Socket s, FileCallback callback) {
@@ -44,9 +44,13 @@ public class PeerService {
                 String sender = dis.readUTF();
                 String fname = dis.readUTF();
                 long size = dis.readLong();
-                File f = new File("NhanDuoc_" + fname);
+
+                File saveDir = new File("received_files");
+                if (!saveDir.exists()) saveDir.mkdirs();
+
+                File f = new File(saveDir, System.currentTimeMillis() + "_" + fname);
                 try (FileOutputStream fos = new FileOutputStream(f)) {
-                    byte[] buf = new byte[4096];
+                    byte[] buf = new byte[8192];
                     int read;
                     long total = 0;
                     while (total < size && (read = dis.read(buf, 0, (int) Math.min(buf.length, size - total))) > 0) {
@@ -79,7 +83,7 @@ public class PeerService {
                 dos.writeUTF(myUsername);
                 dos.writeUTF(f.getName());
                 dos.writeLong(f.length());
-                byte[] buf = new byte[4096];
+                byte[] buf = new byte[8192];
                 int read;
                 while ((read = fis.read(buf)) > 0) dos.write(buf, 0, read);
                 dos.flush();

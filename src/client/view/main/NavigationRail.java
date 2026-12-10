@@ -285,4 +285,8 @@ public class NavigationRail extends JPanel {
             super.paintComponent(g);
         }
     }
+    public void setUnreadNotifications(int count) {
+        this.unreadNotifications = Math.max(0, count);
+        if (btnNotification != null) btnNotification.repaint();
+    }
 }

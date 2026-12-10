@@ -25,6 +25,8 @@ public enum MessageType {
     LIKE_POST_RESPONSE,     // Trả về kết quả like
     ADD_COMMENT_REQUEST,    // Thêm bình luận vào bài viết
     ADD_COMMENT_RESPONSE,   // Trả về kết quả bình luận
+    DELETE_COMMENT_REQUEST,
+    DELETE_COMMENT_RESPONSE,
 
     // 4. Phân hệ Hồ sơ IT & Trình độ (Developer Profile)
     GET_PROFILE_REQUEST,    // Xem hồ sơ lập trình viên
@@ -37,5 +39,9 @@ public enum MessageType {
     TOGGLE_FOLLOW_RESPONSE, // Kết quả cập nhật trạng thái theo dõi
     GET_DEV_LIST_REQUEST,   // Lấy danh sách cộng đồng lập trình viên
     GET_DEV_LIST_RESPONSE,   // Danh sách lập trình viên trả về
-    NOTIFICATION
+    NOTIFICATION,
+    GET_NOTIFICATIONS_REQUEST,
+    GET_NOTIFICATIONS_RESPONSE,
+    MARK_NOTIFICATIONS_READ_REQUEST,
+    CLEAR_NOTIFICATIONS_REQUEST
 }

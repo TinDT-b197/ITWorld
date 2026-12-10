@@ -1,11 +1,14 @@
 package client.view.feed;
 
 import client.config.AppIcons;
+import model.Comment;
 import model.Post;
 
 import javax.swing.*;
+import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.util.*;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -16,6 +19,7 @@ public class FeedPanel extends JPanel {
     private final Consumer<Post> onCreatePost;
     private final Consumer<String> onLikeClicked;
     private final BiConsumer<String, String> onAddComment;
+    private final BiConsumer<String, String> onDeleteComment;
     private final Consumer<String> onAuthorClicked;
 
     private JPanel postsListPanel;
@@ -23,28 +27,33 @@ public class FeedPanel extends JPanel {
     private JButton btnFilterAll;
     private JButton btnFilterFollowing;
     private boolean isFollowingFilter = false;
+    private final Map<String, PostCardComponent> postCardMap = new HashMap<>();
+    private final Set<String> expandedCommentPostIds = new HashSet<>();
+    private String pendingScrollPostId = null;
+    private boolean shouldResetScroll = true;
 
     public FeedPanel(String currentUsername,
                      Consumer<Boolean> onRefreshFeed,
                      Consumer<Post> onCreatePost,
                      Consumer<String> onLikeClicked,
                      BiConsumer<String, String> onAddComment,
+                     BiConsumer<String, String> onDeleteComment,
                      Consumer<String> onAuthorClicked) {
         this.currentUsername = currentUsername;
         this.onRefreshFeed = onRefreshFeed;
         this.onCreatePost = onCreatePost;
         this.onLikeClicked = onLikeClicked;
         this.onAddComment = onAddComment;
+        this.onDeleteComment = onDeleteComment;
         this.onAuthorClicked = onAuthorClicked;
 
         setLayout(new BorderLayout());
-        setBackground(new Color(241, 245, 249)); // Slate-100
+        setBackground(new Color(241, 245, 249));
 
         initUI();
     }
 
     private void initUI() {
-        // Top Toolbar
         JPanel topBar = new JPanel(new BorderLayout(16, 0));
         topBar.setBackground(Color.WHITE);
         topBar.setBorder(BorderFactory.createCompoundBorder(
@@ -52,7 +61,6 @@ public class FeedPanel extends JPanel {
                 new EmptyBorder(14, 24, 14, 24)
         ));
 
-        // Tiêu đề & Subtitle
         JPanel titlePanel = new JPanel();
         titlePanel.setLayout(new BoxLayout(titlePanel, BoxLayout.Y_AXIS));
         titlePanel.setOpaque(false);
@@ -70,7 +78,6 @@ public class FeedPanel extends JPanel {
         titlePanel.add(lblSub);
         topBar.add(titlePanel, BorderLayout.WEST);
 
-        // Filter Buttons & Create Post Button
         JPanel actionsPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         actionsPanel.setOpaque(false);
 
@@ -91,6 +98,7 @@ public class FeedPanel extends JPanel {
         btnRefresh.setFocusPainted(false);
         btnRefresh.setCursor(new Cursor(Cursor.HAND_CURSOR));
         btnRefresh.addActionListener(e -> {
+            shouldResetScroll = true;
             if (onRefreshFeed != null) onRefreshFeed.accept(isFollowingFilter);
         });
         actionsPanel.add(btnRefresh);
@@ -108,13 +116,21 @@ public class FeedPanel extends JPanel {
         topBar.add(actionsPanel, BorderLayout.EAST);
         add(topBar, BorderLayout.NORTH);
 
-        // Scrollable Posts List Area
         postsListPanel = new JPanel();
         postsListPanel.setLayout(new BoxLayout(postsListPanel, BoxLayout.Y_AXIS));
         postsListPanel.setOpaque(false);
-        postsListPanel.setBorder(new EmptyBorder(20, 24, 20, 24));
 
-        scrollPane = new JScrollPane(postsListPanel);
+        JPanel centerWrapper = new JPanel(new GridBagLayout());
+        centerWrapper.setOpaque(false);
+        centerWrapper.setBorder(new EmptyBorder(20, 24, 20, 24));
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.anchor = GridBagConstraints.NORTH;
+        gbc.weighty = 1.0;
+        centerWrapper.add(postsListPanel, gbc);
+
+        scrollPane = new JScrollPane(centerWrapper);
         scrollPane.setBorder(null);
         scrollPane.setOpaque(false);
         scrollPane.getViewport().setOpaque(false);
@@ -138,6 +154,7 @@ public class FeedPanel extends JPanel {
 
     private void setFilter(boolean followingOnly) {
         this.isFollowingFilter = followingOnly;
+        this.shouldResetScroll = true;
 
         btnFilterAll.setFont(new Font("Segoe UI", !followingOnly ? Font.BOLD : Font.PLAIN, 12));
         btnFilterAll.setForeground(!followingOnly ? new Color(37, 99, 235) : new Color(100, 116, 139));
@@ -153,7 +170,10 @@ public class FeedPanel extends JPanel {
     }
 
     public void setPosts(List<Post> posts) {
+        final int savedScrollValue = (scrollPane != null) ? scrollPane.getVerticalScrollBar().getValue() : 0;
+
         postsListPanel.removeAll();
+        postCardMap.clear();
 
         if (posts == null || posts.isEmpty()) {
             JPanel emptyState = new JPanel();
@@ -192,24 +212,96 @@ public class FeedPanel extends JPanel {
             postsListPanel.add(emptyState);
         } else {
             for (Post p : posts) {
+                boolean isExpanded = p.getId() != null && expandedCommentPostIds.contains(p.getId());
                 PostCardComponent card = new PostCardComponent(
                         p,
                         currentUsername,
                         onLikeClicked,
                         onAddComment,
-                        onAuthorClicked
+                        onDeleteComment,
+                        onAuthorClicked,
+                        isExpanded,
+                        (postId, expanded) -> {
+                            if (expanded) expandedCommentPostIds.add(postId);
+                            else expandedCommentPostIds.remove(postId);
+                        }
                 );
                 card.setAlignmentX(Component.CENTER_ALIGNMENT);
                 postsListPanel.add(card);
                 postsListPanel.add(Box.createVerticalStrut(16));
+                if (p.getId() != null) {
+                    postCardMap.put(p.getId(), card);
+                }
             }
         }
 
         postsListPanel.revalidate();
         postsListPanel.repaint();
-        if (scrollPane != null) {
-            SwingUtilities.invokeLater(() -> scrollPane.getVerticalScrollBar().setValue(0));
+
+        if (pendingScrollPostId != null) {
+            String targetId = pendingScrollPostId;
+            pendingScrollPostId = null;
+            shouldResetScroll = false;
+            SwingUtilities.invokeLater(() -> scrollToPost(targetId));
+        } else if (scrollPane != null) {
+            final boolean resetTop = shouldResetScroll;
+            shouldResetScroll = false;
+            SwingUtilities.invokeLater(() -> {
+                if (resetTop) {
+                    scrollPane.getVerticalScrollBar().setValue(0);
+                } else {
+                    scrollPane.getVerticalScrollBar().setValue(savedScrollValue);
+                }
+            });
         }
+    }
+
+    public void updatePostLike(String postId, boolean isLiked) {
+        PostCardComponent card = postCardMap.get(postId);
+        if (card != null) {
+            card.syncLikeFromServer(isLiked);
+        }
+    }
+
+    public void updatePostComment(Comment comment) {
+        if (comment == null || comment.getPostId() == null) return;
+        expandedCommentPostIds.add(comment.getPostId());
+        PostCardComponent card = postCardMap.get(comment.getPostId());
+        if (card != null) {
+            card.appendCommentLocally(comment);
+        }
+    }
+
+    public void removePostComment(String postId, String commentId) {
+        PostCardComponent card = postCardMap.get(postId);
+        if (card != null) {
+            card.removeCommentLocally(commentId);
+        }
+    }
+
+    public void scrollToPost(String postId) {
+        if (postId == null) return;
+        PostCardComponent targetCard = postCardMap.get(postId);
+        if (targetCard == null) {
+            this.pendingScrollPostId = postId;
+            setFilter(false);
+            return;
+        }
+
+        SwingUtilities.invokeLater(() -> {
+            Rectangle bounds = targetCard.getBounds();
+            postsListPanel.scrollRectToVisible(bounds);
+
+            javax.swing.border.Border originalBorder = targetCard.getBorder();
+            targetCard.setBorder(BorderFactory.createLineBorder(new Color(37, 99, 235), 2, true));
+
+            Timer timer = new Timer(2000, e -> {
+                targetCard.setBorder(originalBorder);
+                targetCard.repaint();
+            });
+            timer.setRepeats(false);
+            timer.start();
+        });
     }
 
     public void resetFilterAndRefresh() {
@@ -220,6 +312,7 @@ public class FeedPanel extends JPanel {
         Frame topFrame = (Frame) SwingUtilities.getWindowAncestor(this);
         CreatePostDialog dlg = new CreatePostDialog(topFrame, currentUsername, post -> {
             if (onCreatePost != null) {
+                shouldResetScroll = true;
                 onCreatePost.accept(post);
             }
         });

@@ -72,6 +72,18 @@ CREATE TABLE IF NOT EXISTS `follows` (
     FOREIGN KEY (`following`) REFERENCES `users`(`username`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- 7. Bảng thông báo (Notifications)
+    CREATE TABLE IF NOT EXISTS `notifications` (
+    `id` VARCHAR(50) NOT NULL PRIMARY KEY,
+    `recipient` VARCHAR(50) NOT NULL,
+    `actor` VARCHAR(50) NOT NULL,
+    `content` TEXT NOT NULL,
+    `target_action` VARCHAR(100),
+    `is_read` BOOLEAN DEFAULT FALSE,
+    `created_at_millis` BIGINT NOT NULL,
+    FOREIGN KEY (`recipient`) REFERENCES `users`(`username`) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- ========================================================
 -- DỮ LIỆU MẪU ĐỂ TEST NGAY KHI VỪA IMPORT
 -- ========================================================
