@@ -83,6 +83,11 @@ public class ProfilePresenter {
     }
 
     public void onDevListReceived(List<UserProfile> devs) {
+        if (devs != null) {
+            for (UserProfile d : devs) {
+                client.config.UITheme.AvatarPanel.cacheAvatar(d.getUsername(), d.getAvatarBytes());
+            }
+        }
         SwingUtilities.invokeLater(() -> {
             if (devNetworkPanel != null) {
                 devNetworkPanel.setDevList(devs);

@@ -1,11 +1,16 @@
 package client.config;
 
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.plaf.basic.BasicScrollBarUI;
 import java.awt.*;
+import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class UITheme {
     // Bảng màu hiện đại chuẩn Messenger / Telegram
@@ -48,9 +53,13 @@ public class UITheme {
     // ================= CÁC COMPONENT GIAO DIỆN NÂNG CẤP VECTOR =================
 
     public static class AvatarPanel extends JPanel {
+        private static final Map<String, BufferedImage> RAW_AVATAR_CACHE = new ConcurrentHashMap<>();
+        private static final Map<String, BufferedImage> SCALED_CIRCLE_CACHE = new ConcurrentHashMap<>();
+
         private String userName;
         private int size;
         private boolean showOnlineDot;
+        private BufferedImage customRawImage;
 
         public AvatarPanel(String userName, int size, boolean showOnlineDot) {
             this.userName = userName;
@@ -62,33 +71,96 @@ public class UITheme {
             setOpaque(false);
         }
 
+        public static void cacheAvatar(String username, byte[] bytes) {
+            if (username == null) return;
+            String key = username.toLowerCase();
+            // Xóa cache kích thước cũ để render lại theo ảnh mới
+            SCALED_CIRCLE_CACHE.keySet().removeIf(k -> k.startsWith(key + "_"));
+            if (bytes == null || bytes.length == 0) {
+                RAW_AVATAR_CACHE.remove(key);
+                return;
+            }
+            try {
+                BufferedImage img = ImageIO.read(new ByteArrayInputStream(bytes));
+                if (img != null) {
+                    RAW_AVATAR_CACHE.put(key, img);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        public void setAvatarBytes(byte[] bytes) {
+            if (bytes == null || bytes.length == 0) {
+                this.customRawImage = null;
+            } else {
+                try {
+                    this.customRawImage = ImageIO.read(new ByteArrayInputStream(bytes));
+                    if (this.customRawImage != null && userName != null) {
+                        cacheAvatar(userName, bytes);
+                    }
+                } catch (Exception ignored) {}
+            }
+            repaint();
+        }
+
         public void setUserName(String name) {
             this.userName = name;
             repaint();
         }
 
-        @Override
-        protected void paintComponent(Graphics g) {
-            super.paintComponent(g);
-            Graphics2D g2 = (Graphics2D) g.create();
+        private BufferedImage getRenderedCircleAvatar() {
+            String key = (userName != null ? userName.toLowerCase() : "unknown") + "_" + size;
+            BufferedImage cached = SCALED_CIRCLE_CACHE.get(key);
+            if (cached != null) return cached;
+
+            BufferedImage src = customRawImage;
+            if (src == null && userName != null) {
+                src = RAW_AVATAR_CACHE.get(userName.toLowerCase());
+            }
+
+            BufferedImage circleImg = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g2 = circleImg.createGraphics();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
-            // Nền tròn
-            g2.setColor(UITheme.getAvatarColor(userName));
-            g2.fillOval(0, 0, size, size);
+            if (src != null) {
+                g2.setClip(new Ellipse2D.Float(0, 0, size, size));
+                int iw = src.getWidth();
+                int ih = src.getHeight();
+                int side = Math.min(iw, ih);
+                int sx = (iw - side) / 2;
+                int sy = (ih - side) / 2;
+                g2.drawImage(src, 0, 0, size, size, sx, sy, sx + side, sy + side, null);
+                g2.setClip(null);
+                g2.setColor(new Color(203, 213, 225));
+                g2.setStroke(new BasicStroke(1.2f));
+                g2.drawOval(0, 0, size - 1, size - 1);
+            } else {
+                g2.setColor(UITheme.getAvatarColor(userName));
+                g2.fillOval(0, 0, size, size);
 
-            // Chữ viết tắt chuẩn (không dấu ngoặc)
-            String initials = UITheme.getInitials(userName);
-            g2.setColor(Color.WHITE);
-            g2.setFont(new Font("Segoe UI", Font.BOLD, Math.max(12, size * 2 / 5)));
-            FontMetrics fm = g2.getFontMetrics();
-            int tx = (size - fm.stringWidth(initials)) / 2;
-            int ty = (size - fm.getHeight()) / 2 + fm.getAscent();
-            g2.drawString(initials, tx, ty);
+                String initials = UITheme.getInitials(userName);
+                g2.setColor(Color.WHITE);
+                g2.setFont(new Font("Segoe UI", Font.BOLD, Math.max(12, size * 2 / 5)));
+                FontMetrics fm = g2.getFontMetrics();
+                int tx = (size - fm.stringWidth(initials)) / 2;
+                int ty = (size - fm.getHeight()) / 2 + fm.getAscent();
+                g2.drawString(initials, tx, ty);
+            }
+            g2.dispose();
 
-            // Chấm xanh online có viền trắng bọc quanh
+            SCALED_CIRCLE_CACHE.put(key, circleImg);
+            return circleImg;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            // Vẽ trực tiếp ảnh đã render sẵn -> 0ms CPU khi cuộn
+            g.drawImage(getRenderedCircleAvatar(), 0, 0, null);
+
             if (showOnlineDot) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 int dotSize = Math.max(9, size / 4);
                 int dotX = size - dotSize - 1;
                 int dotY = size - dotSize - 1;
@@ -96,8 +168,8 @@ public class UITheme {
                 g2.fillOval(dotX - 2, dotY - 2, dotSize + 4, dotSize + 4);
                 g2.setColor(UITheme.ONLINE);
                 g2.fillOval(dotX, dotY, dotSize, dotSize);
+                g2.dispose();
             }
-            g2.dispose();
         }
     }
 
@@ -328,5 +400,12 @@ public class UITheme {
                 g2.dispose();
             }
         }
+    }
+    public static void configureSmoothScroll(JScrollPane scrollPane) {
+        if (scrollPane == null) return;
+        scrollPane.getVerticalScrollBar().setUnitIncrement(24);
+        scrollPane.getVerticalScrollBar().setBlockIncrement(120);
+        scrollPane.getViewport().setScrollMode(JViewport.BLIT_SCROLL_MODE);
+        scrollPane.setDoubleBuffered(true);
     }
 }

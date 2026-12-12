@@ -1,12 +1,15 @@
 package client.view.feed;
 
 import client.config.AppIcons;
+import client.config.UITheme;
 import model.Comment;
 import model.Post;
 
 import javax.swing.*;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import java.awt.*;
 import java.util.*;
 import java.util.List;
@@ -26,7 +29,11 @@ public class FeedPanel extends JPanel {
     private JScrollPane scrollPane;
     private JButton btnFilterAll;
     private JButton btnFilterFollowing;
+    private JTextField txtSearch;
+    private JButton btnClearSearch;
+
     private boolean isFollowingFilter = false;
+    private List<Post> allLoadedPosts = new ArrayList<>();
     private final Map<String, PostCardComponent> postCardMap = new HashMap<>();
     private final Set<String> expandedCommentPostIds = new HashSet<>();
     private String pendingScrollPostId = null;
@@ -78,10 +85,13 @@ public class FeedPanel extends JPanel {
         titlePanel.add(lblSub);
         topBar.add(titlePanel, BorderLayout.WEST);
 
-        JPanel actionsPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        JPanel actionsPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actionsPanel.setOpaque(false);
 
-        btnFilterAll = createFilterButton("Tất cả bài viết", true);
+        // Ô tìm kiếm bài viết bo góc
+        actionsPanel.add(createSearchBox());
+
+        btnFilterAll = createFilterButton("Tất cả", true);
         btnFilterFollowing = createFilterButton("Đang theo dõi", false);
 
         btnFilterAll.addActionListener(e -> setFilter(false));
@@ -94,7 +104,7 @@ public class FeedPanel extends JPanel {
         btnRefresh.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         btnRefresh.setForeground(new Color(71, 85, 105));
         btnRefresh.setBackground(new Color(241, 245, 249));
-        btnRefresh.setBorder(new EmptyBorder(7, 12, 7, 12));
+        btnRefresh.setBorder(new EmptyBorder(7, 11, 7, 11));
         btnRefresh.setFocusPainted(false);
         btnRefresh.setCursor(new Cursor(Cursor.HAND_CURSOR));
         btnRefresh.addActionListener(e -> {
@@ -103,11 +113,11 @@ public class FeedPanel extends JPanel {
         });
         actionsPanel.add(btnRefresh);
 
-        JButton btnCreate = new JButton("+ Đăng bài viết");
+        JButton btnCreate = new JButton("+ Đăng bài");
         btnCreate.setFont(new Font("Segoe UI", Font.BOLD, 13));
         btnCreate.setForeground(Color.WHITE);
         btnCreate.setBackground(new Color(37, 99, 235));
-        btnCreate.setBorder(new EmptyBorder(8, 16, 8, 16));
+        btnCreate.setBorder(new EmptyBorder(7, 14, 7, 14));
         btnCreate.setFocusPainted(false);
         btnCreate.setCursor(new Cursor(Cursor.HAND_CURSOR));
         btnCreate.addActionListener(e -> openCreatePostDialog());
@@ -134,8 +144,97 @@ public class FeedPanel extends JPanel {
         scrollPane.setBorder(null);
         scrollPane.setOpaque(false);
         scrollPane.getViewport().setOpaque(false);
-        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+        UITheme.configureSmoothScroll(scrollPane);
         add(scrollPane, BorderLayout.CENTER);
+    }
+
+    private JPanel createSearchBox() {
+        JPanel searchWrap = new JPanel(new BorderLayout(4, 0)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(new Color(248, 250, 252));
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 16, 16);
+                g2.setColor(new Color(203, 213, 225));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 16, 16);
+                g2.dispose();
+            }
+        };
+        searchWrap.setOpaque(false);
+        searchWrap.setPreferredSize(new Dimension(210, 32));
+        searchWrap.setBorder(new EmptyBorder(2, 8, 2, 6));
+
+        // Icon kính lúp vẽ vector
+        JComponent searchIcon = new JComponent() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(new Color(148, 163, 184));
+                g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawOval(3, 5, 10, 10);
+                g2.drawLine(12, 14, 16, 18);
+                g2.dispose();
+            }
+        };
+        searchIcon.setPreferredSize(new Dimension(18, 24));
+        searchWrap.add(searchIcon, BorderLayout.WEST);
+
+        txtSearch = new JTextField() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                if (getText().isEmpty() && !isFocusOwner()) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    g2.setColor(new Color(148, 163, 184));
+                    g2.setFont(getFont());
+                    FontMetrics fm = g2.getFontMetrics();
+                    int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
+                    g2.drawString("Tìm bài viết, #tag...", getInsets().left, y);
+                    g2.dispose();
+                }
+            }
+        };
+        txtSearch.setOpaque(false);
+        txtSearch.setBorder(new EmptyBorder(2, 2, 2, 2));
+        txtSearch.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        txtSearch.setForeground(new Color(15, 23, 42));
+
+        btnClearSearch = new JButton("×");
+        btnClearSearch.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        btnClearSearch.setForeground(new Color(148, 163, 184));
+        btnClearSearch.setContentAreaFilled(false);
+        btnClearSearch.setBorderPainted(false);
+        btnClearSearch.setFocusPainted(false);
+        btnClearSearch.setMargin(new Insets(0, 2, 0, 2));
+        btnClearSearch.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnClearSearch.setVisible(false);
+        btnClearSearch.addActionListener(e -> {
+            txtSearch.setText("");
+            txtSearch.requestFocus();
+        });
+
+        txtSearch.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) { onSearchChanged(); }
+            @Override
+            public void removeUpdate(DocumentEvent e) { onSearchChanged(); }
+            @Override
+            public void changedUpdate(DocumentEvent e) { onSearchChanged(); }
+        });
+
+        searchWrap.add(txtSearch, BorderLayout.CENTER);
+        searchWrap.add(btnClearSearch, BorderLayout.EAST);
+        return searchWrap;
+    }
+
+    private void onSearchChanged() {
+        String query = txtSearch.getText().trim();
+        btnClearSearch.setVisible(!query.isEmpty());
+        shouldResetScroll = true;
+        renderFilteredPosts();
     }
 
     private JButton createFilterButton(String text, boolean active) {
@@ -145,7 +244,7 @@ public class FeedPanel extends JPanel {
         btn.setBackground(active ? new Color(239, 246, 255) : Color.WHITE);
         btn.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(active ? new Color(191, 219, 254) : new Color(226, 232, 240), 1),
-                new EmptyBorder(6, 14, 6, 14)
+                new EmptyBorder(6, 12, 6, 12)
         ));
         btn.setFocusPainted(false);
         btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
@@ -170,12 +269,25 @@ public class FeedPanel extends JPanel {
     }
 
     public void setPosts(List<Post> posts) {
+        this.allLoadedPosts = (posts != null) ? new ArrayList<>(posts) : new ArrayList<>();
+        renderFilteredPosts();
+    }
+
+    private void renderFilteredPosts() {
         final int savedScrollValue = (scrollPane != null) ? scrollPane.getVerticalScrollBar().getValue() : 0;
+        String keyword = (txtSearch != null) ? txtSearch.getText().trim().toLowerCase() : "";
+
+        List<Post> filtered = new ArrayList<>();
+        for (Post p : allLoadedPosts) {
+            if (keyword.isEmpty() || matchesSearch(p, keyword)) {
+                filtered.add(p);
+            }
+        }
 
         postsListPanel.removeAll();
         postCardMap.clear();
 
-        if (posts == null || posts.isEmpty()) {
+        if (filtered.isEmpty()) {
             JPanel emptyState = new JPanel();
             emptyState.setLayout(new BoxLayout(emptyState, BoxLayout.Y_AXIS));
             emptyState.setOpaque(false);
@@ -193,12 +305,19 @@ public class FeedPanel extends JPanel {
             lblEmptyIcon.setMaximumSize(new Dimension(54, 54));
             lblEmptyIcon.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-            JLabel lblEmpty = new JLabel("Chưa có bài viết nào phù hợp.");
+            String emptyTitle = keyword.isEmpty()
+                    ? "Chưa có bài viết nào phù hợp."
+                    : "Không tìm thấy bài viết nào khớp với \"" + txtSearch.getText().trim() + "\"";
+            String emptyDesc = keyword.isEmpty()
+                    ? "Hãy trở thành người đầu tiên chia sẻ mã nguồn hoặc theo dõi thêm các lập trình viên khác!"
+                    : "Thử tìm kiếm với từ khóa khác, tên tác giả (@username) hoặc thẻ #tag.";
+
+            JLabel lblEmpty = new JLabel(emptyTitle);
             lblEmpty.setFont(new Font("Segoe UI", Font.BOLD, 16));
             lblEmpty.setForeground(new Color(100, 116, 139));
             lblEmpty.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-            JLabel lblSub = new JLabel("Hãy trở thành người đầu tiên chia sẻ mã nguồn hoặc theo dõi thêm các lập trình viên khác!");
+            JLabel lblSub = new JLabel(emptyDesc);
             lblSub.setFont(new Font("Segoe UI", Font.PLAIN, 13));
             lblSub.setForeground(new Color(148, 163, 184));
             lblSub.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -211,7 +330,7 @@ public class FeedPanel extends JPanel {
 
             postsListPanel.add(emptyState);
         } else {
-            for (Post p : posts) {
+            for (Post p : filtered) {
                 boolean isExpanded = p.getId() != null && expandedCommentPostIds.contains(p.getId());
                 PostCardComponent card = new PostCardComponent(
                         p,
@@ -256,6 +375,20 @@ public class FeedPanel extends JPanel {
         }
     }
 
+    private boolean matchesSearch(Post p, String keyword) {
+        if (p == null) return false;
+        String cleanKey = keyword.startsWith("@") ? keyword.substring(1) : keyword;
+        if (cleanKey.isEmpty()) return true;
+
+        if (p.getTitle() != null && p.getTitle().toLowerCase().contains(cleanKey)) return true;
+        if (p.getContent() != null && p.getContent().toLowerCase().contains(cleanKey)) return true;
+        if (p.getAuthor() != null && p.getAuthor().toLowerCase().contains(cleanKey)) return true;
+        if (p.getTags() != null && p.getTags().toLowerCase().contains(cleanKey)) return true;
+        if (p.getCodeLanguage() != null && p.getCodeLanguage().toLowerCase().contains(cleanKey)) return true;
+        if (p.getCodeSnippet() != null && p.getCodeSnippet().toLowerCase().contains(cleanKey)) return true;
+        return false;
+    }
+
     public void updatePostLike(String postId, boolean isLiked) {
         PostCardComponent card = postCardMap.get(postId);
         if (card != null) {
@@ -281,6 +414,11 @@ public class FeedPanel extends JPanel {
 
     public void scrollToPost(String postId) {
         if (postId == null) return;
+        // Nếu bài viết đang bị ẩn bởi từ khóa tìm kiếm, xóa bộ lọc tìm kiếm để hiển thị bài đó
+        if (!postCardMap.containsKey(postId) && txtSearch != null && !txtSearch.getText().trim().isEmpty()) {
+            txtSearch.setText("");
+        }
+
         PostCardComponent targetCard = postCardMap.get(postId);
         if (targetCard == null) {
             this.pendingScrollPostId = postId;
@@ -305,6 +443,7 @@ public class FeedPanel extends JPanel {
     }
 
     public void resetFilterAndRefresh() {
+        if (txtSearch != null) txtSearch.setText("");
         setFilter(false);
     }
 

@@ -1,6 +1,7 @@
 package client.view.main;
 
 import client.config.AppIcons;
+import client.config.UITheme.AvatarPanel;
 import client.network.ClientNetworkService;
 import client.network.PeerService;
 import client.presenter.ChatPresenter;
@@ -124,13 +125,19 @@ public class ITWorldMainFrame extends JFrame {
         );
         cardsPanel.add(notificationPanel, "NOTIFICATION");
 
-        // Tab 5: PROFILE
+        // Tab 5: PROFILE (Hỗ trợ đổi avatar, xem bài viết đã đăng, xem Followers & Following)
         profilePanel = new ProfilePanel(
                 myUsername,
                 profilePresenter::updateProfile,
                 profilePresenter::toggleFollow,
                 profilePresenter::loadProfile,
                 this::handleLogout
+        );
+        profilePanel.setPostCallbacks(
+                feedPresenter::toggleLike,
+                feedPresenter::addComment,
+                feedPresenter::deleteComment,
+                this::viewUserProfile
         );
         profilePresenter.setViews(profilePanel, devNetworkPanel);
         cardsPanel.add(profilePanel, "PROFILE");
@@ -170,12 +177,11 @@ public class ITWorldMainFrame extends JFrame {
             } else if ("NETWORK".equals(tabId)) {
                 profilePresenter.loadDevList();
             } else if ("NOTIFICATION".equals(tabId)) {
-            navRail.clearUnreadNotifications();
-            notificationPanel.markAllAsReadLocally();
-            try {
-                ClientNetworkService.markNotificationsRead(out, myUsername);
-            } catch (Exception ignored) {}
-
+                navRail.clearUnreadNotifications();
+                notificationPanel.markAllAsReadLocally();
+                try {
+                    ClientNetworkService.markNotificationsRead(out, myUsername);
+                } catch (Exception ignored) {}
             } else if ("PROFILE".equals(tabId)) {
                 profilePresenter.loadProfile(myUsername);
             }
@@ -250,6 +256,7 @@ public class ITWorldMainFrame extends JFrame {
             @Override
             public void onPostCreated(Post post) {
                 feedPresenter.onPostCreated(post);
+                profilePresenter.loadProfile(myUsername);
             }
 
             @Override
@@ -264,12 +271,30 @@ public class ITWorldMainFrame extends JFrame {
 
             @Override
             public void onProfileReceived(UserProfile profile) {
+                if (profile != null) {
+                    AvatarPanel.cacheAvatar(profile.getUsername(), profile.getAvatarBytes());
+                }
                 profilePresenter.onProfileReceived(profile);
+                SwingUtilities.invokeLater(() -> {
+                    if (navRail != null) navRail.repaint();
+                    if (sidebar != null) sidebar.repaint();
+                });
             }
 
             @Override
             public void onProfileUpdated(UserProfile profile) {
+                if (profile != null) {
+                    AvatarPanel.cacheAvatar(profile.getUsername(), profile.getAvatarBytes());
+                }
                 profilePresenter.onProfileUpdated(profile);
+                // Tải lại profile đầy đủ (kèm danh sách bài viết & followers) sau khi lưu
+                profilePresenter.loadProfile(myUsername);
+                profilePresenter.loadDevList();
+                feedPresenter.loadFeed(false);
+                SwingUtilities.invokeLater(() -> {
+                    if (navRail != null) navRail.repaint();
+                    if (sidebar != null) sidebar.repaint();
+                });
             }
 
             @Override
@@ -279,7 +304,15 @@ public class ITWorldMainFrame extends JFrame {
 
             @Override
             public void onDevListReceived(List<UserProfile> devs) {
+                if (devs != null) {
+                    for (UserProfile d : devs) {
+                        AvatarPanel.cacheAvatar(d.getUsername(), d.getAvatarBytes());
+                    }
+                }
                 profilePresenter.onDevListReceived(devs);
+                SwingUtilities.invokeLater(() -> {
+                    if (sidebar != null) sidebar.repaint();
+                });
             }
 
             @Override
@@ -340,7 +373,7 @@ public class ITWorldMainFrame extends JFrame {
             JOptionPane.showMessageDialog(
                     this,
                     "Bạn chỉ có thể nhắn tin với bạn bè (cả hai theo dõi nhau) đang trực tuyến.\n" +
-                    "Hãy kiểm tra trạng thái kết bạn hoặc đợi @" + username + " trực tuyến.",
+                            "Hãy kiểm tra trạng thái kết bạn hoặc đợi @" + username + " trực tuyến.",
                     "Không thể mở cuộc trò chuyện",
                     JOptionPane.INFORMATION_MESSAGE
             );
@@ -377,6 +410,7 @@ public class ITWorldMainFrame extends JFrame {
             });
         }
     }
+
     private void handleNotificationClick(String targetAction) {
         if (targetAction == null || targetAction.isEmpty()) return;
 

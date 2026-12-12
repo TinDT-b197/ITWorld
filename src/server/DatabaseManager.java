@@ -125,6 +125,9 @@ public class DatabaseManager {
                 "`updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, " +
                 "FOREIGN KEY (`username`) REFERENCES `users`(`username`) ON DELETE CASCADE" +
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        try {
+            stmt.executeUpdate("ALTER TABLE `user_profiles` ADD COLUMN `avatar_data` LONGBLOB NULL");
+        } catch (SQLException ignored) {}
 
         // 3. Posts
         stmt.executeUpdate("CREATE TABLE IF NOT EXISTS `posts` (" +
@@ -181,6 +184,7 @@ public class DatabaseManager {
                 "`created_at_millis` BIGINT NOT NULL, " +
                 "FOREIGN KEY (`recipient`) REFERENCES `users`(`username`) ON DELETE CASCADE" +
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
 
         stmt.close();
     }
@@ -442,20 +446,46 @@ public class DatabaseManager {
                     p.setBio(rs.getString("bio"));
                     p.setTechStack(rs.getString("tech_stack"));
                     p.setGithubUrl(rs.getString("github_url"));
+                    try {
+                        p.setAvatarBytes(rs.getBytes("avatar_data"));
+                    } catch (SQLException ignored) {}
 
-                    // Thống kê số liệu
-                    p.setFollowersCount(queryCount(conn, "SELECT COUNT(*) FROM `follows` WHERE `following` = ?", username));
-                    p.setFollowingCount(queryCount(conn, "SELECT COUNT(*) FROM `follows` WHERE `follower` = ?", username));
-                    p.setPostsCount(queryCount(conn, "SELECT COUNT(*) FROM `posts` WHERE `author` = ?", username));
-                    boolean following = queryCount(conn, "SELECT COUNT(*) FROM `follows` WHERE `follower` = ? AND `following` = ?", viewerUsername, username) > 0;
-                    boolean followedBy = queryCount(conn, "SELECT COUNT(*) FROM `follows` WHERE `follower` = ? AND `following` = ?", username, viewerUsername) > 0;
-                    p.setFollowing(following);
-                    p.setFollowedBy(followedBy);
-                    p.setFriend(following && followedBy);
+                    // Danh sách Người theo dõi (Followers)
+                    List<UserProfile> followers = fetchFollowUserList(conn,
+                            "SELECT up.username, up.full_name, up.it_level, up.avatar_data FROM `follows` f " +
+                                    "JOIN `user_profiles` up ON f.follower = up.username WHERE f.following = ?",
+                            username, viewerUsername);
+                    // Danh sách Đang theo dõi (Following)
+                    List<UserProfile> following = fetchFollowUserList(conn,
+                            "SELECT up.username, up.full_name, up.it_level, up.avatar_data FROM `follows` f " +
+                                    "JOIN `user_profiles` up ON f.following = up.username WHERE f.follower = ?",
+                            username, viewerUsername);
+
+                    p.setFollowersList(followers);
+                    p.setFollowingList(following);
+                    p.setFollowersCount(followers.size());
+                    p.setFollowingCount(following.size());
+
+                    boolean isFollowing = queryCount(conn, "SELECT COUNT(*) FROM `follows` WHERE `follower` = ? AND `following` = ?", viewerUsername, username) > 0;
+                    boolean isFollowedBy = queryCount(conn, "SELECT COUNT(*) FROM `follows` WHERE `follower` = ? AND `following` = ?", username, viewerUsername) > 0;
+                    p.setFollowing(isFollowing);
+                    p.setFollowedBy(isFollowedBy);
+                    p.setFriend(isFollowing && isFollowedBy);
 
                     rs.close();
                     ps.close();
                     conn.close();
+
+                    // Lấy danh sách bài viết của riêng user này
+                    List<Post> allFeed = getFeed(viewerUsername, false);
+                    List<Post> ownPosts = new ArrayList<>();
+                    for (Post post : allFeed) {
+                        if (username.equalsIgnoreCase(post.getAuthor())) {
+                            ownPosts.add(post);
+                        }
+                    }
+                    p.setUserPosts(ownPosts);
+                    p.setPostsCount(ownPosts.size());
                     return p;
                 }
                 rs.close();
@@ -466,25 +496,52 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
+        // Fallback Memory
         UserProfile p = memoryProfiles.getOrDefault(username, new UserProfile(username));
-        int followers = 0;
-        int following = 0;
+        List<UserProfile> followers = new ArrayList<>();
+        List<UserProfile> following = new ArrayList<>();
         for (String f : memoryFollows) {
             String[] parts = f.split(":");
             if (parts.length == 2) {
-                if (parts[1].equals(username)) followers++;
-                if (parts[0].equals(username)) following++;
+                if (parts[1].equalsIgnoreCase(username)) {
+                    UserProfile item = new UserProfile(parts[0]);
+                    UserProfile src = memoryProfiles.get(parts[0]);
+                    if (src != null) {
+                        item.setFullName(src.getFullName());
+                        item.setItLevel(src.getItLevel());
+                        item.setAvatarBytes(src.getAvatarBytes());
+                    }
+                    item.setFollowing(memoryFollows.contains(viewerUsername + ":" + parts[0]));
+                    followers.add(item);
+                }
+                if (parts[0].equalsIgnoreCase(username)) {
+                    UserProfile item = new UserProfile(parts[1]);
+                    UserProfile src = memoryProfiles.get(parts[1]);
+                    if (src != null) {
+                        item.setFullName(src.getFullName());
+                        item.setItLevel(src.getItLevel());
+                        item.setAvatarBytes(src.getAvatarBytes());
+                    }
+                    item.setFollowing(memoryFollows.contains(viewerUsername + ":" + parts[1]));
+                    following.add(item);
+                }
             }
         }
-        p.setFollowersCount(followers);
-        p.setFollowingCount(following);
+        p.setFollowersList(followers);
+        p.setFollowingList(following);
+        p.setFollowersCount(followers.size());
+        p.setFollowingCount(following.size());
 
-        int postCount = 0;
+        List<Post> ownPosts = new ArrayList<>();
         for (Post post : memoryPosts) {
-            if (post.getAuthor().equals(username)) postCount++;
+            if (post.getAuthor().equalsIgnoreCase(username)) {
+                post.setLikedByMe(memoryLikes.contains(post.getId() + ":" + viewerUsername));
+                ownPosts.add(post);
+            }
         }
-        p.setPostsCount(postCount);
+        p.setUserPosts(ownPosts);
+        p.setPostsCount(ownPosts.size());
+
         boolean isViewerFollowing = memoryFollows.contains(viewerUsername + ":" + username);
         boolean isViewerFollowedBy = memoryFollows.contains(username + ":" + viewerUsername);
         p.setFollowing(isViewerFollowing);
@@ -493,18 +550,45 @@ public class DatabaseManager {
         return p;
     }
 
+    private static List<UserProfile> fetchFollowUserList(Connection conn, String sql, String targetUser, String viewerUsername) throws SQLException {
+        List<UserProfile> list = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, targetUser);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String u = rs.getString("username");
+                    UserProfile item = new UserProfile(u);
+                    item.setFullName(rs.getString("full_name"));
+                    item.setItLevel(rs.getString("it_level"));
+                    try {
+                        item.setAvatarBytes(rs.getBytes("avatar_data"));
+                    } catch (SQLException ignored) {}
+                    boolean isFollowing = queryCount(conn, "SELECT COUNT(*) FROM `follows` WHERE `follower` = ? AND `following` = ?", viewerUsername, u) > 0;
+                    item.setFollowing(isFollowing);
+                    list.add(item);
+                }
+            }
+        }
+        return list;
+    }
+
     public static synchronized boolean updateUserProfile(UserProfile profile) {
         Connection conn = getConnection();
         if (conn != null) {
             try {
                 PreparedStatement ps = conn.prepareStatement("UPDATE `user_profiles` SET " +
-                        "`full_name` = ?, `it_level` = ?, `bio` = ?, `tech_stack` = ?, `github_url` = ? WHERE `username` = ?");
+                        "`full_name` = ?, `it_level` = ?, `bio` = ?, `tech_stack` = ?, `github_url` = ?, `avatar_data` = ? WHERE `username` = ?");
                 ps.setString(1, profile.getFullName());
                 ps.setString(2, profile.getItLevel());
                 ps.setString(3, profile.getBio());
                 ps.setString(4, profile.getTechStack());
                 ps.setString(5, profile.getGithubUrl());
-                ps.setString(6, profile.getUsername());
+                if (profile.getAvatarBytes() != null && profile.getAvatarBytes().length > 0) {
+                    ps.setBytes(6, profile.getAvatarBytes());
+                } else {
+                    ps.setNull(6, Types.BLOB);
+                }
+                ps.setString(7, profile.getUsername());
                 int rows = ps.executeUpdate();
                 ps.close();
                 conn.close();
@@ -514,7 +598,6 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
         memoryProfiles.put(profile.getUsername(), profile);
         return true;
     }
