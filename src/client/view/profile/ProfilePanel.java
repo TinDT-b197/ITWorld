@@ -1,19 +1,25 @@
 package client.view.profile;
 
 import client.config.AppIcons;
-import client.config.AppIcons;
+import client.config.UITheme;
 import client.config.UITheme.AvatarPanel;
+import client.view.feed.PostCardComponent;
+import model.Post;
 import model.UserProfile;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.datatransfer.StringSelection;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
  * Giao diện Trang cá nhân Lập trình viên (Developer Profile)
- * Hiển thị: Avatar, Trình độ IT (Level), Kỹ năng công nghệ (Tech Stack), Bio, GitHub và Thống kê Follow.
+ * Hiển thị: Avatar thật, Tech Stack, Thống kê & Danh sách Followers/Following, Danh sách Bài viết đã đăng.
  */
 public class ProfilePanel extends JPanel {
     private final String loggedInUsername;
@@ -21,8 +27,16 @@ public class ProfilePanel extends JPanel {
     private final Consumer<String> onToggleFollow;
     private final Consumer<String> onRefreshProfile;
     private final Runnable onLogout;
+
+    // Callback tương tác bài viết & điều hướng hồ sơ người khác
+    private Consumer<String> onLikePost;
+    private BiConsumer<String, String> onAddComment;
+    private BiConsumer<String, String> onDeleteComment;
+    private Consumer<String> onOpenUserProfile;
+
     private UserProfile currentProfile;
     private JPanel contentPanel;
+    private JPanel postsSectionPanel;
 
     public ProfilePanel(String loggedInUsername,
                         Consumer<UserProfile> onUpdateProfile,
@@ -40,8 +54,17 @@ public class ProfilePanel extends JPanel {
         initUI();
     }
 
+    public void setPostCallbacks(Consumer<String> onLikePost,
+                                 BiConsumer<String, String> onAddComment,
+                                 BiConsumer<String, String> onDeleteComment,
+                                 Consumer<String> onOpenUserProfile) {
+        this.onLikePost = onLikePost;
+        this.onAddComment = onAddComment;
+        this.onDeleteComment = onDeleteComment;
+        this.onOpenUserProfile = onOpenUserProfile;
+    }
+
     private void initUI() {
-        // Top Toolbar
         JPanel topBar = new JPanel(new BorderLayout());
         topBar.setBackground(Color.WHITE);
         topBar.setBorder(BorderFactory.createCompoundBorder(
@@ -70,13 +93,13 @@ public class ProfilePanel extends JPanel {
 
         add(topBar, BorderLayout.NORTH);
 
-        // Body Content
         contentPanel = new JPanel();
         contentPanel.setLayout(new BoxLayout(contentPanel, BoxLayout.Y_AXIS));
         contentPanel.setOpaque(false);
         contentPanel.setBorder(new EmptyBorder(24, 24, 24, 24));
 
         JScrollPane scroll = new JScrollPane(contentPanel);
+        UITheme.configureSmoothScroll(scroll);
         scroll.setBorder(null);
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
@@ -94,6 +117,9 @@ public class ProfilePanel extends JPanel {
             return;
         }
 
+        // Lưu avatar vào cache toàn cục để Feed / Chat / Comment tự hiển thị ảnh thật
+        AvatarPanel.cacheAvatar(profile.getUsername(), profile.getAvatarBytes());
+
         boolean isMe = profile.getUsername().equalsIgnoreCase(loggedInUsername);
 
         // 1. Profile Hero Card
@@ -103,10 +129,22 @@ public class ProfilePanel extends JPanel {
                 BorderFactory.createLineBorder(new Color(226, 232, 240), 1, true),
                 new EmptyBorder(24, 24, 24, 24)
         ));
-        heroCard.setMaximumSize(new Dimension(860, 220));
+        heroCard.setMaximumSize(new Dimension(860, 235));
+        heroCard.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        // Avatar
-        AvatarPanel avatar = new AvatarPanel(profile.getUsername(), 78, true);
+        // Avatar thật
+        AvatarPanel avatar = new AvatarPanel(profile.getUsername(), 84, true);
+        avatar.setAvatarBytes(profile.getAvatarBytes());
+        if (isMe) {
+            avatar.setCursor(new Cursor(Cursor.HAND_CURSOR));
+            avatar.setToolTipText("Nhấn để đổi ảnh đại diện");
+            avatar.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    openEditDialog();
+                }
+            });
+        }
         heroCard.add(avatar, BorderLayout.WEST);
 
         // Center Details
@@ -114,7 +152,6 @@ public class ProfilePanel extends JPanel {
         centerInfo.setLayout(new BoxLayout(centerInfo, BoxLayout.Y_AXIS));
         centerInfo.setOpaque(false);
 
-        // Name + Level Badge Row
         JPanel nameRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         nameRow.setOpaque(false);
 
@@ -149,24 +186,42 @@ public class ProfilePanel extends JPanel {
         centerInfo.add(nameRow);
         centerInfo.add(Box.createVerticalStrut(8));
 
-        // Bio
         JLabel lblBio = new JLabel("<html>" + (profile.getBio().isEmpty() ? "<i>Chưa có phần giới thiệu</i>" : profile.getBio()) + "</html>");
         lblBio.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         lblBio.setForeground(new Color(71, 85, 105));
         centerInfo.add(lblBio);
         centerInfo.add(Box.createVerticalStrut(12));
 
-        // Stats Row
-        JPanel statsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 20, 0));
+        // Stats Row (Bấm được để xem Bài viết / Người theo dõi / Đang theo dõi)
+        JPanel statsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 0));
         statsRow.setOpaque(false);
-        statsRow.add(createStatItem(String.valueOf(profile.getPostsCount()), "Bài viết"));
-        statsRow.add(createStatItem(String.valueOf(profile.getFollowersCount()), "Người theo dõi"));
-        statsRow.add(createStatItem(String.valueOf(profile.getFollowingCount()), "Đang theo dõi"));
-        centerInfo.add(statsRow);
 
+        statsRow.add(createClickableStatItem(
+                String.valueOf(profile.getPostsCount()),
+                "Bài viết",
+                () -> {
+                    if (postsSectionPanel != null) {
+                        contentPanel.scrollRectToVisible(postsSectionPanel.getBounds());
+                    }
+                }
+        ));
+
+        statsRow.add(createClickableStatItem(
+                String.valueOf(profile.getFollowersCount()),
+                "Người theo dõi",
+                () -> showFollowListDialog("Người theo dõi @" + profile.getUsername(), profile.getFollowersList())
+        ));
+
+        statsRow.add(createClickableStatItem(
+                String.valueOf(profile.getFollowingCount()),
+                "Đang theo dõi",
+                () -> showFollowListDialog("@" + profile.getUsername() + " đang theo dõi", profile.getFollowingList())
+        ));
+
+        centerInfo.add(statsRow);
         heroCard.add(centerInfo, BorderLayout.CENTER);
 
-        // Right Actions (Edit + Logout hoặc Follow)
+        // Right Actions
         JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         actionPanel.setOpaque(false);
 
@@ -231,6 +286,7 @@ public class ProfilePanel extends JPanel {
                 new EmptyBorder(20, 24, 20, 24)
         ));
         techCard.setMaximumSize(new Dimension(860, 180));
+        techCard.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JLabel lblTechTitle = new JLabel("NĂNG LỰC CÔNG NGHỆ & TECH STACK");
         lblTechTitle.setFont(new Font("Segoe UI", Font.BOLD, 12));
@@ -256,7 +312,6 @@ public class ProfilePanel extends JPanel {
         techCard.add(tagsPanel);
         techCard.add(Box.createVerticalStrut(14));
 
-        // GitHub Link
         if (profile.getGithubUrl() != null && !profile.getGithubUrl().isEmpty()) {
             JPanel gitRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
             gitRow.setOpaque(false);
@@ -286,27 +341,192 @@ public class ProfilePanel extends JPanel {
         }
 
         contentPanel.add(techCard);
+        contentPanel.add(Box.createVerticalStrut(22));
 
+        // 3. Khu vực Bài viết đã đăng của user
+        postsSectionPanel = new JPanel();
+        postsSectionPanel.setLayout(new BoxLayout(postsSectionPanel, BoxLayout.Y_AXIS));
+        postsSectionPanel.setOpaque(false);
+        postsSectionPanel.setMaximumSize(new Dimension(860, Integer.MAX_VALUE));
+        postsSectionPanel.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JPanel postsHeader = new JPanel(new BorderLayout());
+        postsHeader.setOpaque(false);
+        postsHeader.setMaximumSize(new Dimension(820, 32));
+        postsHeader.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JLabel lblPostsTitle = new JLabel("BÀI VIẾT ĐÃ ĐĂNG (" + profile.getUserPosts().size() + ")");
+        lblPostsTitle.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        lblPostsTitle.setForeground(new Color(71, 85, 105));
+        postsHeader.add(lblPostsTitle, BorderLayout.WEST);
+
+        postsSectionPanel.add(postsHeader);
+        postsSectionPanel.add(Box.createVerticalStrut(10));
+
+        List<Post> userPosts = profile.getUserPosts();
+        if (userPosts == null || userPosts.isEmpty()) {
+            JPanel emptyPosts = new JPanel(new FlowLayout(FlowLayout.CENTER));
+            emptyPosts.setBackground(Color.WHITE);
+            emptyPosts.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(226, 232, 240), 1, true),
+                    new EmptyBorder(28, 24, 28, 24)
+            ));
+            emptyPosts.setMaximumSize(new Dimension(820, 90));
+            emptyPosts.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+            JLabel lblNone = new JLabel(isMe ? "Bạn chưa đăng bài viết nào. Hãy chia sẻ kiến thức trên Bảng tin!"
+                    : "@" + profile.getUsername() + " chưa đăng bài viết nào.");
+            lblNone.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+            lblNone.setForeground(new Color(148, 163, 184));
+            emptyPosts.add(lblNone);
+
+            postsSectionPanel.add(emptyPosts);
+        } else {
+            for (Post post : userPosts) {
+                PostCardComponent card = new PostCardComponent(
+                        post,
+                        loggedInUsername,
+                        onLikePost,
+                        onAddComment,
+                        onDeleteComment,
+                        onOpenUserProfile,
+                        false,
+                        null
+                );
+                card.setAlignmentX(Component.CENTER_ALIGNMENT);
+                postsSectionPanel.add(card);
+                postsSectionPanel.add(Box.createVerticalStrut(14));
+            }
+        }
+
+        contentPanel.add(postsSectionPanel);
         contentPanel.revalidate();
         contentPanel.repaint();
     }
 
-    private JPanel createStatItem(String count, String label) {
+    private JPanel createClickableStatItem(String count, String label, Runnable onClick) {
         JPanel p = new JPanel();
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-        p.setOpaque(false);
+        p.setBackground(new Color(248, 250, 252));
+        p.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(226, 232, 240), 1, true),
+                new EmptyBorder(6, 14, 6, 14)
+        ));
+        p.setCursor(new Cursor(Cursor.HAND_CURSOR));
 
         JLabel lblCount = new JLabel(count);
         lblCount.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        lblCount.setForeground(new Color(15, 23, 42));
+        lblCount.setForeground(new Color(37, 99, 235));
 
         JLabel lblText = new JLabel(label);
         lblText.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-        lblText.setForeground(new Color(100, 116, 139));
+        lblText.setForeground(new Color(71, 85, 105));
 
         p.add(lblCount);
         p.add(lblText);
+
+        p.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                p.setBackground(new Color(239, 246, 255));
+            }
+            @Override
+            public void mouseExited(MouseEvent e) {
+                p.setBackground(new Color(248, 250, 252));
+            }
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (onClick != null) onClick.run();
+            }
+        });
         return p;
+    }
+
+    private void showFollowListDialog(String title, List<UserProfile> users) {
+        Frame topFrame = (Frame) SwingUtilities.getWindowAncestor(this);
+        JDialog dlg = new JDialog(topFrame, title, true);
+        dlg.setSize(440, 480);
+        dlg.setLocationRelativeTo(this);
+
+        JPanel root = new JPanel(new BorderLayout(0, 10));
+        root.setBackground(new Color(248, 250, 252));
+        root.setBorder(new EmptyBorder(16, 16, 16, 16));
+
+        JLabel lblHeader = new JLabel(title + " (" + (users != null ? users.size() : 0) + ")");
+        lblHeader.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        lblHeader.setForeground(new Color(15, 23, 42));
+        root.add(lblHeader, BorderLayout.NORTH);
+
+        JPanel listPanel = new JPanel();
+        listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
+        listPanel.setOpaque(false);
+
+        if (users == null || users.isEmpty()) {
+            JLabel lblEmpty = new JLabel("Danh sách trống.");
+            lblEmpty.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+            lblEmpty.setForeground(new Color(148, 163, 184));
+            lblEmpty.setBorder(new EmptyBorder(30, 10, 10, 10));
+            listPanel.add(lblEmpty);
+        } else {
+            for (UserProfile u : users) {
+                AvatarPanel.cacheAvatar(u.getUsername(), u.getAvatarBytes());
+
+                JPanel itemRow = new JPanel(new BorderLayout(12, 0));
+                itemRow.setBackground(Color.WHITE);
+                itemRow.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(new Color(226, 232, 240), 1, true),
+                        new EmptyBorder(10, 12, 10, 12)
+                ));
+                itemRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 64));
+
+                AvatarPanel av = new AvatarPanel(u.getUsername(), 40, false);
+                av.setAvatarBytes(u.getAvatarBytes());
+                itemRow.add(av, BorderLayout.WEST);
+
+                JPanel info = new JPanel(new GridLayout(2, 1, 0, 2));
+                info.setOpaque(false);
+                JLabel lblName = new JLabel(u.getFullName() + " (@" + u.getUsername() + ")");
+                lblName.setFont(new Font("Segoe UI", Font.BOLD, 13));
+                lblName.setForeground(new Color(15, 23, 42));
+
+                JLabel lblLvl = new JLabel(u.getItLevel());
+                lblLvl.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+                lblLvl.setForeground(new Color(100, 116, 139));
+
+                info.add(lblName);
+                info.add(lblLvl);
+                itemRow.add(info, BorderLayout.CENTER);
+
+                JButton btnView = new JButton("Xem hồ sơ");
+                btnView.setFont(new Font("Segoe UI", Font.BOLD, 11));
+                btnView.setForeground(new Color(37, 99, 235));
+                btnView.setBackground(new Color(239, 246, 255));
+                btnView.setBorder(new EmptyBorder(6, 10, 6, 10));
+                btnView.setFocusPainted(false);
+                btnView.setCursor(new Cursor(Cursor.HAND_CURSOR));
+                btnView.addActionListener(e -> {
+                    dlg.dispose();
+                    if (onOpenUserProfile != null) {
+                        onOpenUserProfile.accept(u.getUsername());
+                    } else if (onRefreshProfile != null) {
+                        onRefreshProfile.accept(u.getUsername());
+                    }
+                });
+                itemRow.add(btnView, BorderLayout.EAST);
+
+                listPanel.add(itemRow);
+                listPanel.add(Box.createVerticalStrut(8));
+            }
+        }
+
+        JScrollPane scroll = new JScrollPane(listPanel);
+        scroll.setBorder(null);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        root.add(scroll, BorderLayout.CENTER);
+
+        dlg.setContentPane(root);
+        dlg.setVisible(true);
     }
 
     private void openEditDialog() {

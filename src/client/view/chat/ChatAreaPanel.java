@@ -126,6 +126,7 @@ public class ChatAreaPanel extends JPanel {
         chatMessagesPanel.setBorder(new EmptyBorder(14, 16, 14, 16));
 
         chatScroll = new JScrollPane(chatMessagesPanel);
+        UITheme.configureSmoothScroll(chatScroll);
         chatScroll.setBorder(null);
         chatScroll.setBackground(UITheme.BG_CHAT);
         chatScroll.getViewport().setBackground(UITheme.BG_CHAT);

@@ -1,5 +1,6 @@
 package client.view.main;
 
+import client.config.UITheme;
 import model.Notification;
 
 import javax.swing.*;
@@ -58,6 +59,7 @@ public class NotificationPanel extends JPanel {
         listContainer.setBorder(new EmptyBorder(20, 24, 20, 24));
 
         JScrollPane scroll = new JScrollPane(listContainer);
+        UITheme.configureSmoothScroll(scroll);
         scroll.setBorder(null);
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
