@@ -154,6 +154,7 @@ public class PostCardComponent extends JPanel {
 
         // 3. Nội dung
         JTextArea txtContent = new JTextArea(post.getContent());
+        ((javax.swing.text.DefaultCaret) txtContent.getCaret()).setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
         txtContent.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         txtContent.setForeground(new Color(51, 65, 85));
         txtContent.setLineWrap(true);
@@ -615,19 +616,11 @@ public class PostCardComponent extends JPanel {
     }
 
     private void submitNewComment(String content) {
-        String cmtId = "cmt_" + UUID.randomUUID().toString().substring(0, 8);
-        Comment newCmt = new Comment(cmtId, post.getId(), currentUsername, content);
-        newCmt.setCreatedAt(new SimpleDateFormat("HH:mm dd/MM").format(new Date()));
-
-        post.getComments().add(newCmt);
-        btnCommentToggle.setText("Bình luận (" + post.getComments().size() + ")");
         commentsVisible = true;
         commentsContainer.setVisible(true);
         if (onCommentsToggleChanged != null && post.getId() != null) {
             onCommentsToggleChanged.accept(post.getId(), true);
         }
-
-        buildCommentsUI();
 
         if (onAddComment != null) {
             onAddComment.accept(post.getId(), content);

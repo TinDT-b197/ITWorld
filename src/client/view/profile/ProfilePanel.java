@@ -28,15 +28,16 @@ public class ProfilePanel extends JPanel {
     private final Consumer<String> onRefreshProfile;
     private final Runnable onLogout;
 
-    // Callback tương tác bài viết & điều hướng hồ sơ người khác
     private Consumer<String> onLikePost;
     private BiConsumer<String, String> onAddComment;
     private BiConsumer<String, String> onDeleteComment;
     private Consumer<String> onOpenUserProfile;
 
     private UserProfile currentProfile;
+    private JScrollPane mainScroll;
     private JPanel contentPanel;
     private JPanel postsSectionPanel;
+    private String lastProfileSignature = "";
 
     public ProfilePanel(String loggedInUsername,
                         Consumer<UserProfile> onUpdateProfile,
@@ -86,6 +87,7 @@ public class ProfilePanel extends JPanel {
         btnRefresh.setCursor(new Cursor(Cursor.HAND_CURSOR));
         btnRefresh.addActionListener(e -> {
             if (currentProfile != null && onRefreshProfile != null) {
+                lastProfileSignature = ""; // Ép vẽ lại khi người dùng chủ động bấm Tải lại
                 onRefreshProfile.accept(currentProfile.getUsername());
             }
         });
@@ -98,28 +100,34 @@ public class ProfilePanel extends JPanel {
         contentPanel.setOpaque(false);
         contentPanel.setBorder(new EmptyBorder(24, 24, 24, 24));
 
-        JScrollPane scroll = new JScrollPane(contentPanel);
-        UITheme.configureSmoothScroll(scroll);
-        scroll.setBorder(null);
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
-        add(scroll, BorderLayout.CENTER);
+        mainScroll = new JScrollPane(contentPanel);
+        UITheme.configureSmoothScroll(mainScroll);
+        mainScroll.setBorder(null);
+        mainScroll.setOpaque(false);
+        mainScroll.getViewport().setOpaque(false);
+        add(mainScroll, BorderLayout.CENTER);
     }
 
     public void setProfile(UserProfile profile) {
         this.currentProfile = profile;
-        contentPanel.removeAll();
 
         if (profile == null) {
+            lastProfileSignature = "";
+            contentPanel.removeAll();
             contentPanel.revalidate();
             contentPanel.repaint();
             return;
         }
 
-        // Lưu avatar vào cache toàn cục để Feed / Chat / Comment tự hiển thị ảnh thật
-        AvatarPanel.cacheAvatar(profile.getUsername(), profile.getAvatarBytes());
+        // Kiểm tra trước khi xóa UI cũ: nếu dữ liệu y hệt đang hiển thị thì giữ nguyên, tránh nháy/giật
+        String newSignature = buildProfileSignature(profile);
+        if (newSignature.equals(lastProfileSignature)) {
+            return;
+        }
+        lastProfileSignature = newSignature;
 
+        contentPanel.removeAll();
+        AvatarPanel.cacheAvatar(profile.getUsername(), profile.getAvatarBytes());
         boolean isMe = profile.getUsername().equalsIgnoreCase(loggedInUsername);
 
         // 1. Profile Hero Card
@@ -132,7 +140,6 @@ public class ProfilePanel extends JPanel {
         heroCard.setMaximumSize(new Dimension(860, 235));
         heroCard.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        // Avatar thật
         AvatarPanel avatar = new AvatarPanel(profile.getUsername(), 84, true);
         avatar.setAvatarBytes(profile.getAvatarBytes());
         if (isMe) {
@@ -147,7 +154,6 @@ public class ProfilePanel extends JPanel {
         }
         heroCard.add(avatar, BorderLayout.WEST);
 
-        // Center Details
         JPanel centerInfo = new JPanel();
         centerInfo.setLayout(new BoxLayout(centerInfo, BoxLayout.Y_AXIS));
         centerInfo.setOpaque(false);
@@ -192,7 +198,6 @@ public class ProfilePanel extends JPanel {
         centerInfo.add(lblBio);
         centerInfo.add(Box.createVerticalStrut(12));
 
-        // Stats Row (Bấm được để xem Bài viết / Người theo dõi / Đang theo dõi)
         JPanel statsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 0));
         statsRow.setOpaque(false);
 
@@ -221,7 +226,6 @@ public class ProfilePanel extends JPanel {
         centerInfo.add(statsRow);
         heroCard.add(centerInfo, BorderLayout.CENTER);
 
-        // Right Actions
         JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         actionPanel.setOpaque(false);
 
@@ -343,7 +347,7 @@ public class ProfilePanel extends JPanel {
         contentPanel.add(techCard);
         contentPanel.add(Box.createVerticalStrut(22));
 
-        // 3. Khu vực Bài viết đã đăng của user
+        // 3. Khu vực Bài viết đã đăng
         postsSectionPanel = new JPanel();
         postsSectionPanel.setLayout(new BoxLayout(postsSectionPanel, BoxLayout.Y_AXIS));
         postsSectionPanel.setOpaque(false);
@@ -402,6 +406,32 @@ public class ProfilePanel extends JPanel {
         contentPanel.add(postsSectionPanel);
         contentPanel.revalidate();
         contentPanel.repaint();
+
+        SwingUtilities.invokeLater(() -> {
+            if (mainScroll != null) {
+                mainScroll.getVerticalScrollBar().setValue(0);
+            }
+        });
+    }
+
+    private String buildProfileSignature(UserProfile p) {
+        int avatarLen = (p.getAvatarBytes() != null) ? p.getAvatarBytes().length : 0;
+        int firstAvatarByte = (avatarLen > 0) ? p.getAvatarBytes()[0] : 0;
+        StringBuilder postSig = new StringBuilder();
+        if (p.getUserPosts() != null) {
+            for (Post post : p.getUserPosts()) {
+                postSig.append(post.getId())
+                        .append(':').append(post.getLikesCount())
+                        .append(':').append(post.isLikedByMe())
+                        .append(':').append(post.getComments() != null ? post.getComments().size() : 0)
+                        .append(';');
+            }
+        }
+        return p.getUsername() + "|" + p.getFullName() + "|" + p.getItLevel() + "|"
+                + p.getBio() + "|" + p.getTechStack() + "|" + p.getGithubUrl() + "|"
+                + avatarLen + ":" + firstAvatarByte + "|"
+                + p.getFollowersCount() + "|" + p.getFollowingCount() + "|"
+                + p.isFollowing() + "|" + p.isFollowedBy() + "|" + postSig;
     }
 
     private JPanel createClickableStatItem(String count, String label, Runnable onClick) {
@@ -520,6 +550,7 @@ public class ProfilePanel extends JPanel {
         }
 
         JScrollPane scroll = new JScrollPane(listPanel);
+        UITheme.configureSmoothScroll(scroll);
         scroll.setBorder(null);
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
@@ -536,6 +567,7 @@ public class ProfilePanel extends JPanel {
             if (onUpdateProfile != null) {
                 onUpdateProfile.accept(updated);
             }
+            lastProfileSignature = ""; // Cập nhật ngay giao diện sau khi lưu chỉnh sửa
             setProfile(updated);
         });
         dlg.setVisible(true);

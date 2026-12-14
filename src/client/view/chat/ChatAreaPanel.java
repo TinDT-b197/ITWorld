@@ -96,7 +96,7 @@ public class ChatAreaPanel extends JPanel {
         lblChatTitle.setFont(new Font("Segoe UI", Font.BOLD, 15));
         lblChatTitle.setForeground(UITheme.TEXT_MAIN);
 
-        lblChatStatus = new JLabel("● Đang trực tuyến (Sẵn sàng nhận P2P File)");
+        lblChatStatus = new JLabel("● Đang trực tuyến");
         lblChatStatus.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         lblChatStatus.setForeground(UITheme.ONLINE);
 
