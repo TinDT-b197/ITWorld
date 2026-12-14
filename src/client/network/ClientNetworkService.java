@@ -12,6 +12,8 @@ import java.util.List;
 public class ClientNetworkService {
     public interface NetworkCallback {
         void onTextMessage(String sender, String content);
+        default void onVoiceMessage(String sender, byte[] wavData, int durationSec) {}
+        default void onChatHistoryReceived(String targetUser, List<StoredChatMessage> history) {}
         void onUserListUpdated(List<User> users);
         void onGetIpResponse(User targetUser);
         default void onChatError(String targetUser, String errorMsg) {}
@@ -40,6 +42,17 @@ public class ClientNetworkService {
                     switch (msg.getType()) {
                         case TEXT_MESSAGE:
                             callback.onTextMessage(msg.getSender(), msg.getContent());
+                            break;
+                        case VOICE_MESSAGE:
+                            int sec = 1;
+                            try {
+                                sec = Integer.parseInt(msg.getContent());
+                            } catch (Exception ignored) {}
+                            byte[] audioBytes = (msg.getPayload() instanceof byte[]) ? (byte[]) msg.getPayload() : null;
+                            callback.onVoiceMessage(msg.getSender(), audioBytes, sec);
+                            break;
+                        case GET_CHAT_HISTORY_RESPONSE:
+                            callback.onChatHistoryReceived(msg.getContent(), (List<StoredChatMessage>) msg.getPayload());
                             break;
                         case CHAT_ERROR:
                             callback.onChatError(msg.getReceiver(), msg.getContent());
@@ -106,6 +119,25 @@ public class ClientNetworkService {
     public static void sendText(ObjectOutputStream out, String sender, String receiver, String text) throws IOException {
         Message msg = new Message(MessageType.TEXT_MESSAGE, sender, receiver);
         msg.setContent(text);
+        sendMessage(out, msg);
+    }
+
+    public static void sendVoiceMessage(ObjectOutputStream out, String sender, String receiver, byte[] wavData, int durationSec) throws IOException {
+        Message msg = new Message(MessageType.VOICE_MESSAGE, sender, receiver);
+        msg.setContent(String.valueOf(durationSec));
+        msg.setPayload(wavData);
+        sendMessage(out, msg);
+    }
+
+    public static void requestChatHistory(ObjectOutputStream out, String sender, String targetUser) throws IOException {
+        Message msg = new Message(MessageType.GET_CHAT_HISTORY_REQUEST, sender, "server");
+        msg.setContent(targetUser);
+        sendMessage(out, msg);
+    }
+
+    public static void clearChatHistory(ObjectOutputStream out, String sender, String targetUser) throws IOException {
+        Message msg = new Message(MessageType.CLEAR_CHAT_HISTORY_REQUEST, sender, "server");
+        msg.setContent(targetUser);
         sendMessage(out, msg);
     }
 
