@@ -537,7 +537,8 @@ public class DatabaseManager {
                     if (onlineHandler != null && onlineHandler.getCurrentUser() != null) {
                         friends.add(onlineHandler.getCurrentUser());
                     } else {
-                        friends.add(new User(friendName, rs.getString("ip_address"), rs.getInt("peer_port")));
+                        // Đánh dấu peerPort = -1 để Client nhận biết user này đang Offline
+                        friends.add(new User(friendName, rs.getString("ip_address"), -1));
                     }
                 }
                 rs.close();
@@ -555,7 +556,7 @@ public class DatabaseManager {
                 if (onlineHandler != null && onlineHandler.getCurrentUser() != null) {
                     friends.add(onlineHandler.getCurrentUser());
                 } else {
-                    friends.add(new User(u, "127.0.0.1", 9000));
+                    friends.add(new User(u, "127.0.0.1", -1));
                 }
             }
         }

@@ -72,7 +72,7 @@ public class ChatAreaPanel extends JPanel {
         title.setForeground(UITheme.TEXT_MAIN);
         title.setAlignmentX(CENTER_ALIGNMENT);
 
-        JLabel sub = new JLabel("Chọn một người bạn đang trực tuyến (theo dõi nhau) để bắt đầu trò chuyện & gửi file");
+        JLabel sub = new JLabel("Chọn một người bạn (theo dõi nhau) để bắt đầu trò chuyện & gửi file");
         sub.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         sub.setForeground(UITheme.TEXT_MUTED);
         sub.setAlignmentX(CENTER_ALIGNMENT);
@@ -101,7 +101,7 @@ public class ChatAreaPanel extends JPanel {
         JPanel userMeta = new JPanel(new BorderLayout(12, 0));
         userMeta.setOpaque(false);
 
-        headerAvatar = new AvatarPanel("", 42, true);
+        headerAvatar = new AvatarPanel("", 42, false);
         userMeta.add(headerAvatar, BorderLayout.WEST);
 
         JPanel names = new JPanel(new GridLayout(2, 1, 0, 2));
@@ -241,6 +241,18 @@ public class ChatAreaPanel extends JPanel {
         return active;
     }
 
+    public void setTargetOnlineStatus(boolean isOnline) {
+        if (lblChatStatus != null) {
+            if (isOnline) {
+                lblChatStatus.setText("● Đang trực tuyến");
+                lblChatStatus.setForeground(UITheme.ONLINE);
+            } else {
+                lblChatStatus.setText("● Ngoại tuyến");
+                lblChatStatus.setForeground(new Color(156, 163, 175));
+            }
+        }
+    }
+
     private void toggleVoiceRecording() {
         if (!isRecordingVoice) {
             boolean started = AudioRecorderService.startRecording();
@@ -345,12 +357,6 @@ public class ChatAreaPanel extends JPanel {
         SwingUtilities.invokeLater(() -> chatScroll.getVerticalScrollBar().setValue(chatScroll.getVerticalScrollBar().getMaximum()));
     }
 
-    /**
-     * Bong bóng tin nhắn thoại giao diện giống Messenger:
-     * - Nút tròn Play/Pause vẽ bằng Graphics2D (không lỗi font)
-     * - Sóng âm 28 cột đổi màu theo tiến trình + click để tua
-     * - Bộ đếm thời gian 00:00 / 00:05
-     */
     private static class MessengerVoiceBubble extends JPanel {
         private final ChatMessage msg;
         private final int[] waveHeights;
@@ -364,7 +370,6 @@ public class ChatAreaPanel extends JPanel {
             this.msg = msg;
             boolean isMe = msg.isMe();
 
-            // Tạo hình dạng sóng âm cố định theo nội dung audio của tin nhắn
             this.waveHeights = new int[28];
             Random rand = new Random(msg.getAudioData() != null ? msg.getAudioData().length : 42);
             for (int i = 0; i < waveHeights.length; i++) {
@@ -392,7 +397,6 @@ public class ChatAreaPanel extends JPanel {
             bubble.setOpaque(false);
             bubble.setBorder(new EmptyBorder(8, 10, 8, 14));
 
-            // Nút Play / Pause hình tròn vẽ vector bằng Graphics2D (không dùng ký tự Unicode)
             btnPlayPause = new JButton() {
                 @Override
                 protected void paintComponent(Graphics g) {
@@ -406,12 +410,10 @@ public class ChatAreaPanel extends JPanel {
 
                     g2.setColor(isMe ? new Color(0, 132, 255) : Color.WHITE);
                     if (!isPlaying) {
-                        // Biểu tượng tam giác Play
                         int[] xPoints = {w / 2 - 3, w / 2 - 3, w / 2 + 6};
                         int[] yPoints = {h / 2 - 6, h / 2 + 6, h / 2};
                         g2.fillPolygon(xPoints, yPoints, 3);
                     } else {
-                        // Biểu tượng 2 vạch Pause
                         g2.fillRoundRect(w / 2 - 5, h / 2 - 6, 3, 12, 2, 2);
                         g2.fillRoundRect(w / 2 + 2, h / 2 - 6, 3, 12, 2, 2);
                     }
@@ -425,7 +427,6 @@ public class ChatAreaPanel extends JPanel {
             btnPlayPause.setCursor(new Cursor(Cursor.HAND_CURSOR));
             btnPlayPause.setToolTipText("Nghe / Dừng tin nhắn thoại");
 
-            // Thanh sóng âm hiển thị tiến trình nghe
             waveCanvas = new JComponent() {
                 @Override
                 protected void paintComponent(Graphics g) {
@@ -435,7 +436,6 @@ public class ChatAreaPanel extends JPanel {
                     int count = waveHeights.length;
                     int barWidth = 3;
                     int gap = 3;
-                    int totalW = count * (barWidth + gap) - gap;
                     int startX = 2;
                     int midY = getHeight() / 2;
 

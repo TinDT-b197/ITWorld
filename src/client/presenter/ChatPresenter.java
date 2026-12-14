@@ -25,6 +25,7 @@ public class ChatPresenter {
     private SidebarPanel sidebar;
     private ChatAreaPanel chatArea;
     private final Map<String, List<ChatMessage>> histories = new HashMap<>();
+    private Set<String> onlineUsers = new HashSet<>();
     private String pendingFilePath = "";
 
     public ChatPresenter(String myUsername, int myPeerPort, ObjectOutputStream out) {
@@ -45,6 +46,7 @@ public class ChatPresenter {
         if (chatArea != null) {
             chatArea.selectChat(user);
             if (user != null) {
+                chatArea.setTargetOnlineStatus(onlineUsers.contains(user));
                 chatArea.displayHistory(histories.get(user));
                 try {
                     ClientNetworkService.requestChatHistory(out, myUsername, user);
@@ -141,10 +143,15 @@ public class ChatPresenter {
 
     public void onUserListUpdated(List<User> users) {
         List<String> names = new ArrayList<>();
+        Set<String> newOnlineSet = new HashSet<>();
+
         if (users != null) {
             for (User u : users) {
                 if (!u.getUsername().equals(myUsername)) {
                     names.add(u.getUsername());
+                    if (u.getPeerPort() > 0) {
+                        newOnlineSet.add(u.getUsername());
+                    }
                     if (!histories.containsKey(u.getUsername())) {
                         try {
                             ClientNetworkService.requestChatHistory(out, myUsername, u.getUsername());
@@ -153,15 +160,19 @@ public class ChatPresenter {
                 }
             }
         }
+        this.onlineUsers = newOnlineSet;
+
         SwingUtilities.invokeLater(() -> {
             if (sidebar != null) {
                 String currentSelected = sidebar.getSelectedUser();
+                sidebar.setOnlineUsers(newOnlineSet);
                 sidebar.setUsers(names);
 
-                // Chỉ đóng khung chat nếu 2 người không còn mutual follow
                 if (currentSelected != null && !names.contains(currentSelected)) {
                     sidebar.selectUser(null);
                     selectUser(null);
+                } else if (currentSelected != null && chatArea != null) {
+                    chatArea.setTargetOnlineStatus(newOnlineSet.contains(currentSelected));
                 }
             }
         });
