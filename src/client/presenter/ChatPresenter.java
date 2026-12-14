@@ -82,11 +82,24 @@ public class ChatPresenter {
 
     public void onUserListUpdated(List<User> users) {
         List<String> names = new ArrayList<>();
-        for (User u : users) {
-            if (!u.getUsername().equals(myUsername)) names.add(u.getUsername());
+        if (users != null) {
+            for (User u : users) {
+                if (!u.getUsername().equals(myUsername)) {
+                    names.add(u.getUsername());
+                }
+            }
         }
         SwingUtilities.invokeLater(() -> {
-            if (sidebar != null) sidebar.setUsers(names);
+            if (sidebar != null) {
+                String currentSelected = sidebar.getSelectedUser();
+                sidebar.setUsers(names);
+
+                // Nếu người đang chat cùng vừa hủy follow hoặc thoát -> đóng khung chat ngay
+                if (currentSelected != null && !names.contains(currentSelected)) {
+                    sidebar.selectUser(null);
+                    selectUser(null);
+                }
+            }
         });
     }
 

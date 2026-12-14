@@ -14,6 +14,8 @@ import client.view.feed.FeedPanel;
 import client.view.network_ui.DevNetworkPanel;
 import client.view.profile.ProfilePanel;
 import model.Comment;
+import model.Message;
+import model.MessageType;
 import model.Post;
 import model.User;
 import model.UserProfile;
@@ -37,6 +39,7 @@ public class ITWorldMainFrame extends JFrame {
     private CardLayout cardLayout;
     private JPanel cardsPanel;
     private boolean isSwitchingTab = false;
+    private String viewingProfileUsername;
 
     // Các phân hệ Views
     private FeedPanel feedPanel;
@@ -57,6 +60,7 @@ public class ITWorldMainFrame extends JFrame {
         this.in = in;
         this.myUsername = username;
         this.myPeerPort = peerPort;
+        this.viewingProfileUsername = username;
 
         setTitle("IT World • Cộng đồng Lập trình viên (@" + username + ")");
         setIconImage(AppIcons.getAppLogoImage(64));
@@ -125,12 +129,15 @@ public class ITWorldMainFrame extends JFrame {
         );
         cardsPanel.add(notificationPanel, "NOTIFICATION");
 
-        // Tab 5: PROFILE (Hỗ trợ đổi avatar, xem bài viết đã đăng, xem Followers & Following)
+        // Tab 5: PROFILE
         profilePanel = new ProfilePanel(
                 myUsername,
                 profilePresenter::updateProfile,
                 profilePresenter::toggleFollow,
-                profilePresenter::loadProfile,
+                username -> {
+                    this.viewingProfileUsername = username;
+                    profilePresenter.loadProfile(username);
+                },
                 this::handleLogout
         );
         profilePanel.setPostCallbacks(
@@ -174,6 +181,8 @@ public class ITWorldMainFrame extends JFrame {
             }
             if ("FEED".equals(tabId)) {
                 feedPresenter.loadFeed(false);
+            } else if ("CHAT".equals(tabId)) {
+                requestFreshUserList();
             } else if ("NETWORK".equals(tabId)) {
                 profilePresenter.loadDevList();
             } else if ("NOTIFICATION".equals(tabId)) {
@@ -183,11 +192,22 @@ public class ITWorldMainFrame extends JFrame {
                     ClientNetworkService.markNotificationsRead(out, myUsername);
                 } catch (Exception ignored) {}
             } else if ("PROFILE".equals(tabId)) {
+                this.viewingProfileUsername = myUsername;
                 profilePresenter.loadProfile(myUsername);
             }
         } finally {
             isSwitchingTab = false;
         }
+    }
+
+    private void requestFreshUserList() {
+        try {
+            synchronized (out) {
+                out.reset();
+                out.writeObject(new Message(MessageType.GET_USER_LIST, myUsername, "server"));
+                out.flush();
+            }
+        } catch (Exception ignored) {}
     }
 
     private void onAttachFile() {
@@ -256,7 +276,9 @@ public class ITWorldMainFrame extends JFrame {
             @Override
             public void onPostCreated(Post post) {
                 feedPresenter.onPostCreated(post);
-                profilePresenter.loadProfile(myUsername);
+                if (myUsername.equalsIgnoreCase(viewingProfileUsername)) {
+                    profilePresenter.loadProfile(myUsername);
+                }
             }
 
             @Override
@@ -287,7 +309,6 @@ public class ITWorldMainFrame extends JFrame {
                     AvatarPanel.cacheAvatar(profile.getUsername(), profile.getAvatarBytes());
                 }
                 profilePresenter.onProfileUpdated(profile);
-                // Tải lại profile đầy đủ (kèm danh sách bài viết & followers) sau khi lưu
                 profilePresenter.loadProfile(myUsername);
                 profilePresenter.loadDevList();
                 feedPresenter.loadFeed(false);
@@ -299,7 +320,11 @@ public class ITWorldMainFrame extends JFrame {
 
             @Override
             public void onFollowUpdated(String targetUser, boolean isFollowing) {
-                profilePresenter.onFollowUpdated(targetUser, isFollowing);
+                profilePresenter.loadDevList();
+                if (viewingProfileUsername != null) {
+                    profilePresenter.loadProfile(viewingProfileUsername);
+                }
+                requestFreshUserList();
             }
 
             @Override
@@ -326,7 +351,9 @@ public class ITWorldMainFrame extends JFrame {
                 notificationPanel.addNotification(notif);
                 navRail.incrementUnreadNotifications();
                 feedPresenter.loadFeed(false);
-                profilePresenter.loadProfile(myUsername);
+                if (viewingProfileUsername != null) {
+                    profilePresenter.loadProfile(viewingProfileUsername);
+                }
             }
 
             @Override
@@ -352,12 +379,14 @@ public class ITWorldMainFrame extends JFrame {
         feedPresenter.loadFeed(false);
         profilePresenter.loadProfile(myUsername);
         profilePresenter.loadDevList();
+        requestFreshUserList();
         try {
             ClientNetworkService.requestNotifications(out, myUsername);
         } catch (Exception ignored) {}
     }
 
     public void viewUserProfile(String username) {
+        this.viewingProfileUsername = username;
         profilePresenter.loadProfile(username);
         isSwitchingTab = true;
         try {

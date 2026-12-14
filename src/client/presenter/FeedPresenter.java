@@ -51,8 +51,9 @@ public class FeedPresenter {
     }
 
     public void addComment(String postId, String content) {
+        if (content == null || content.trim().isEmpty()) return;
         try {
-            Comment cmt = new Comment(UUID.randomUUID().toString(), postId, myUsername, content);
+            Comment cmt = new Comment(UUID.randomUUID().toString(), postId, myUsername, content.trim());
             ClientNetworkService.addComment(out, myUsername, cmt);
         } catch (Exception e) {
             e.printStackTrace();
@@ -76,7 +77,7 @@ public class FeedPresenter {
     }
 
     public void onCommentAdded(Comment comment) {
-        if (view != null) {
+        if (view != null && comment != null) {
             SwingUtilities.invokeLater(() -> view.updatePostComment(comment));
         }
     }

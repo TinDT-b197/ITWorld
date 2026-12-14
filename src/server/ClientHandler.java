@@ -165,7 +165,17 @@ public class ClientHandler extends Thread {
     }
 
     private void handleTextMessage(Message message) {
+        String senderName = currentUser != null ? currentUser.getUsername() : message.getSender();
         String receiverName = message.getReceiver();
+
+        if (!DatabaseManager.isMutualFriend(senderName, receiverName)) {
+            Message err = new Message(MessageType.CHAT_ERROR, "server", senderName);
+            err.setContent(receiverName);
+            err.setPayload("Bạn chỉ có thể nhắn tin khi cả hai cùng theo dõi nhau.");
+            sendMessage(err);
+            return;
+        }
+
         if (Server.onlineClients.containsKey(receiverName)) {
             Server.onlineClients.get(receiverName).sendMessage(message);
         } else {
@@ -174,13 +184,23 @@ public class ClientHandler extends Thread {
     }
 
     private void handleGetIpRequest(Message message) {
+        String senderName = currentUser != null ? currentUser.getUsername() : message.getSender();
         String targetUsername = message.getReceiver();
+
+        if (!DatabaseManager.isMutualFriend(senderName, targetUsername)) {
+            Message err = new Message(MessageType.CHAT_ERROR, "server", senderName);
+            err.setContent(targetUsername);
+            err.setPayload("Hai bạn không còn là bạn bè nên không thể truyền tệp P2P.");
+            sendMessage(err);
+            return;
+        }
+
         if (Server.onlineClients.containsKey(targetUsername)) {
             User targetUser = Server.onlineClients.get(targetUsername).currentUser;
-            Message response = new Message(MessageType.GET_IP_RESPONSE, "server", message.getSender());
+            Message response = new Message(MessageType.GET_IP_RESPONSE, "server", senderName);
             response.setPayload(targetUser);
             this.sendMessage(response);
-            System.out.println("-> Cấp thông tin P2P của @" + targetUsername + " cho @" + message.getSender());
+            System.out.println("-> Cấp thông tin P2P của @" + targetUsername + " cho @" + senderName);
         }
     }
 
@@ -239,24 +259,22 @@ public class ClientHandler extends Thread {
             if (comment != null) {
                 DatabaseManager.addComment(comment);
 
-                Message resp = new Message(MessageType.ADD_COMMENT_RESPONSE, "server", comment.getAuthor());
+                String actor = comment.getAuthor();
+                Message resp = new Message(MessageType.ADD_COMMENT_RESPONSE, "server", actor);
                 resp.setPayload(comment);
                 sendMessage(resp);
 
-                String actor = comment.getAuthor();
                 String rawContent = comment.getContent() != null ? comment.getContent() : "";
                 String cleanContent = stripReplyTag(rawContent);
                 String targetAction = "POST:" + comment.getPostId();
 
-                // Tập hợp những người đã nhận thông báo trong lượt bình luận này để tránh gửi trùng
                 java.util.Set<String> notifiedUsers = new java.util.HashSet<>();
                 notifiedUsers.add(actor.toLowerCase());
 
-                // 1. Lấy thông tin bài viết và danh sách bình luận hiện có
                 Post targetPost = findPostById(comment.getPostId(), actor);
                 String postAuthor = (targetPost != null) ? targetPost.getAuthor() : null;
 
-                // 2. Nếu là trả lời trực tiếp một bình luận ([reply:parentId]), ưu tiên thông báo cho chủ bình luận đó
+                // 1. Thông báo nếu trả lời bình luận của người khác
                 String parentCommentId = extractReplyParentId(rawContent);
                 if (parentCommentId != null && targetPost != null && targetPost.getComments() != null) {
                     for (Comment c : targetPost.getComments()) {
@@ -276,7 +294,7 @@ public class ClientHandler extends Thread {
                     }
                 }
 
-                // 3. Thông báo cho chủ bài viết (nếu chưa nhận thông báo ở bước 2)
+                // 2. Thông báo cho chủ bài viết
                 if (postAuthor != null && !notifiedUsers.contains(postAuthor.toLowerCase())) {
                     notifiedUsers.add(postAuthor.toLowerCase());
                     pushNotificationToUser(
@@ -287,7 +305,7 @@ public class ClientHandler extends Thread {
                     );
                 }
 
-                // 4. Thông báo cho tất cả những người khác đã từng bình luận trong bài viết này
+                // 3. Thông báo cho các thành viên khác đã tham gia bình luận
                 if (targetPost != null && targetPost.getComments() != null) {
                     for (Comment existingCmt : targetPost.getComments()) {
                         String participant = existingCmt.getAuthor();
@@ -304,14 +322,13 @@ public class ClientHandler extends Thread {
                     }
                 }
 
-                // Đồng bộ Feed cho các client đang online khác
+                // 4. Đồng bộ bình luận mới sang các client online khác (không gửi đè cho actor)
                 for (ClientHandler client : Server.onlineClients.values()) {
                     if (client != null && client.currentUser != null
-                            && !client.currentUser.getUsername().equals(actor)) {
-                        List<Post> clientFeed = DatabaseManager.getFeed(client.currentUser.getUsername(), false);
-                        Message feedMsg = new Message(MessageType.GET_FEED_RESPONSE, "server", client.currentUser.getUsername());
-                        feedMsg.setPayload(clientFeed);
-                        client.sendMessage(feedMsg);
+                            && !client.currentUser.getUsername().equalsIgnoreCase(actor)) {
+                        Message syncCmt = new Message(MessageType.ADD_COMMENT_RESPONSE, "server", client.currentUser.getUsername());
+                        syncCmt.setPayload(comment);
+                        client.sendMessage(syncCmt);
                     }
                 }
             }
@@ -380,10 +397,26 @@ public class ClientHandler extends Thread {
         String follower = currentUser != null ? currentUser.getUsername() : message.getSender();
         boolean isNowFollowing = DatabaseManager.toggleFollow(follower, targetUser);
 
+        // 1. Gửi phản hồi ngay cho người vừa thao tác
         Message resp = new Message(MessageType.TOGGLE_FOLLOW_RESPONSE, "server", follower);
         resp.setContent(targetUser);
         resp.setPayload(isNowFollowing);
         sendMessage(resp);
+
+        // 2. Gửi tín hiệu đồng bộ trực tiếp cho người bị follow / hủy follow (nếu đang online)
+        ClientHandler targetHandler = Server.onlineClients.get(targetUser);
+        if (targetHandler != null) {
+            UserProfile followerFromTargetView = DatabaseManager.getUserProfile(follower, targetUser);
+            boolean targetFollowsBack = followerFromTargetView != null && followerFromTargetView.isFollowing();
+
+            Message syncTarget = new Message(MessageType.TOGGLE_FOLLOW_RESPONSE, "server", targetUser);
+            syncTarget.setContent(follower);
+            syncTarget.setPayload(targetFollowsBack);
+            targetHandler.sendMessage(syncTarget);
+        }
+
+        // 3. Phát danh sách bạn bè online mới nhất xuống tất cả client ngay lập tức
+        Server.broadcastUserList();
 
         if (isNowFollowing) {
             pushNotificationToUser(targetUser, follower, "@" + follower + " đã bắt đầu theo dõi bạn.", "PROFILE:" + follower);
@@ -423,7 +456,6 @@ public class ClientHandler extends Thread {
         if (targetUsername == null || targetUsername.equalsIgnoreCase(actorUsername)) {
             return;
         }
-        // 1. Luôn lưu xuống MySQL/Memory để user xem lại được kể cả khi offline
         Notification notifObj = new Notification(
                 UUID.randomUUID().toString(),
                 targetUsername,
@@ -435,7 +467,6 @@ public class ClientHandler extends Thread {
         );
         DatabaseManager.saveNotification(notifObj);
 
-        // 2. Nếu user đang online thì bắn thông báo real-time
         ClientHandler targetHandler = Server.onlineClients.get(targetUsername);
         if (targetHandler != null) {
             Message msg = new Message(MessageType.NOTIFICATION, actorUsername, targetUsername);
@@ -457,7 +488,6 @@ public class ClientHandler extends Thread {
             resp.setPayload(commentId);
             resp.setSuccess(true);
 
-            // Đồng bộ cho toàn bộ client đang online
             for (ClientHandler client : Server.onlineClients.values()) {
                 if (client != null && client.currentUser != null) {
                     client.sendMessage(resp);

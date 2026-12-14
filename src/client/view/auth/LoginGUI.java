@@ -219,7 +219,8 @@ public class LoginGUI extends JFrame {
                 "Senior Developer",
                 "Tech Lead",
                 "Solution Architect",
-                "DevOps / Cloud Engineer"
+                "DevOps / Cloud Engineer",
+                "Khác"
         };
         cbRegLevel = createStyledComboBox(levels);
         p.add(cbRegLevel);
