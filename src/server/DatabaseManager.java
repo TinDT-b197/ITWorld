@@ -3,6 +3,8 @@ package server;
 import model.Comment;
 import model.Notification;
 import model.Post;
+import model.StoredChatMessage;
+import model.User;
 import model.UserProfile;
 
 import java.sql.*;
@@ -17,7 +19,6 @@ public class DatabaseManager {
     private static final String DB_NAME = "it_world";
     private static boolean isConnected = false;
 
-    // Cấu hình kết nối MySQL mặc định của XAMPP
     private static String dbUrl = "jdbc:mysql://localhost:3306/" + DB_NAME + "?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&characterEncoding=UTF-8";
     private static String dbUser = "root";
     private static String dbPass = "";
@@ -25,9 +26,10 @@ public class DatabaseManager {
     // Bộ nhớ đệm InMemory Fallback (sử dụng khi MySQL chưa được bật trên máy)
     private static final Map<String, UserProfile> memoryProfiles = new ConcurrentHashMap<>();
     private static final List<Post> memoryPosts = Collections.synchronizedList(new ArrayList<>());
-    private static final Set<String> memoryLikes = Collections.synchronizedSet(new HashSet<>()); // "postId:username"
-    private static final Set<String> memoryFollows = Collections.synchronizedSet(new HashSet<>()); // "follower:following"
+    private static final Set<String> memoryLikes = Collections.synchronizedSet(new HashSet<>());
+    private static final Set<String> memoryFollows = Collections.synchronizedSet(new HashSet<>());
     private static final List<Notification> memoryNotifications = Collections.synchronizedList(new ArrayList<>());
+    private static final List<StoredChatMessage> memoryChatMessages = Collections.synchronizedList(new ArrayList<>());
 
     public static synchronized void initDatabase() {
         System.out.println("-> [DatabaseManager] Đang kiểm tra kết nối XAMPP MySQL...");
@@ -39,7 +41,6 @@ public class DatabaseManager {
             return;
         }
 
-        // Thử kết nối đến MySQL Server (không chỉ định database trước để tạo nếu chưa có)
         String[] possibleUrls = {
                 "jdbc:mysql://localhost:3306/?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true",
                 "jdbc:mysql://localhost:3307/?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true",
@@ -73,12 +74,10 @@ public class DatabaseManager {
 
         try {
             Statement stmt = conn.createStatement();
-            // 1. Tạo database nếu chưa có
             stmt.executeUpdate("CREATE DATABASE IF NOT EXISTS `" + DB_NAME + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
             stmt.close();
             conn.close();
 
-            // Kết nối trực tiếp vào database it_world
             Connection dbConn = getConnection();
             if (dbConn != null) {
                 createTablesIfNotExist(dbConn);
@@ -185,6 +184,19 @@ public class DatabaseManager {
                 "FOREIGN KEY (`recipient`) REFERENCES `users`(`username`) ON DELETE CASCADE" +
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
+        // 8. Chat Messages (Lưu lịch sử tin nhắn văn bản & tin nhắn thoại)
+        stmt.executeUpdate("CREATE TABLE IF NOT EXISTS `chat_messages` (" +
+                "`id` VARCHAR(64) NOT NULL PRIMARY KEY, " +
+                "`sender` VARCHAR(50) NOT NULL, " +
+                "`receiver` VARCHAR(50) NOT NULL, " +
+                "`msg_type` VARCHAR(20) NOT NULL DEFAULT 'TEXT', " +
+                "`content` TEXT, " +
+                "`audio_data` LONGBLOB, " +
+                "`audio_duration` INT DEFAULT 0, " +
+                "`created_at` VARCHAR(20) NOT NULL, " +
+                "`timestamp_ms` BIGINT NOT NULL, " +
+                "INDEX `idx_chat_pair` (`sender`, `receiver`, `timestamp_ms`)" +
+                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
         stmt.close();
     }
@@ -295,7 +307,7 @@ public class DatabaseManager {
     }
 
     // =========================================================
-    // XÁC THỰC & ĐĂNG KÝ TÀI KHOẢN (AUTHENTICATION & REGISTRATION)
+    // XÁC THỰC & ĐĂNG KÝ TÀI KHOẢN
     // =========================================================
 
     public static synchronized String registerUser(String username, String password, String fullName, String itLevel, String techStack, String ip, int peerPort) {
@@ -397,7 +409,162 @@ public class DatabaseManager {
     }
 
     // =========================================================
-    // CÁC THAO TÁC NGHIỆP VỤ (DATABASE & CACHE SYNC)
+    // LƯU & TẢI LỊCH SỬ TRÒ CHUYỆN + DANH SÁCH BẠN BÈ
+    // =========================================================
+
+    public static synchronized void saveChatMessage(String id, String sender, String receiver, String msgType,
+                                                    String content, byte[] audioData, int audioDuration,
+                                                    String createdAt, long timestampMs) {
+        Connection conn = getConnection();
+        if (conn != null) {
+            try {
+                PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO `chat_messages` (`id`, `sender`, `receiver`, `msg_type`, `content`, `audio_data`, `audio_duration`, `created_at`, `timestamp_ms`) " +
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                ps.setString(1, id);
+                ps.setString(2, sender);
+                ps.setString(3, receiver);
+                ps.setString(4, msgType);
+                ps.setString(5, content);
+                if (audioData != null) {
+                    ps.setBytes(6, audioData);
+                } else {
+                    ps.setNull(6, Types.BLOB);
+                }
+                ps.setInt(7, audioDuration);
+                ps.setString(8, createdAt);
+                ps.setLong(9, timestampMs);
+                ps.executeUpdate();
+                ps.close();
+                conn.close();
+                return;
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+
+        memoryChatMessages.add(new StoredChatMessage(sender, receiver, msgType, content, audioData, audioDuration, createdAt));
+    }
+
+    public static synchronized List<StoredChatMessage> getChatHistory(String userA, String userB) {
+        List<StoredChatMessage> list = new ArrayList<>();
+        Connection conn = getConnection();
+        if (conn != null) {
+            try {
+                PreparedStatement ps = conn.prepareStatement(
+                        "SELECT `sender`, `receiver`, `msg_type`, `content`, `audio_data`, `audio_duration`, `created_at` " +
+                                "FROM `chat_messages` " +
+                                "WHERE (`sender` = ? AND `receiver` = ?) OR (`sender` = ? AND `receiver` = ?) " +
+                                "ORDER BY `timestamp_ms` ASC");
+                ps.setString(1, userA);
+                ps.setString(2, userB);
+                ps.setString(3, userB);
+                ps.setString(4, userA);
+                ResultSet rs = ps.executeQuery();
+                while (rs.next()) {
+                    list.add(new StoredChatMessage(
+                            rs.getString("sender"),
+                            rs.getString("receiver"),
+                            rs.getString("msg_type"),
+                            rs.getString("content"),
+                            rs.getBytes("audio_data"),
+                            rs.getInt("audio_duration"),
+                            rs.getString("created_at")
+                    ));
+                }
+                rs.close();
+                ps.close();
+                conn.close();
+                return list;
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+
+        for (StoredChatMessage m : memoryChatMessages) {
+            if ((m.getSender().equalsIgnoreCase(userA) && m.getReceiver().equalsIgnoreCase(userB)) ||
+                    (m.getSender().equalsIgnoreCase(userB) && m.getReceiver().equalsIgnoreCase(userA))) {
+                list.add(m);
+            }
+        }
+        return list;
+    }
+
+    public static synchronized void deleteChatHistory(String userA, String userB) {
+        Connection conn = getConnection();
+        if (conn != null) {
+            try {
+                PreparedStatement ps = conn.prepareStatement(
+                        "DELETE FROM `chat_messages` WHERE (`sender` = ? AND `receiver` = ?) OR (`sender` = ? AND `receiver` = ?)");
+                ps.setString(1, userA);
+                ps.setString(2, userB);
+                ps.setString(3, userB);
+                ps.setString(4, userA);
+                ps.executeUpdate();
+                ps.close();
+                conn.close();
+                return;
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+
+        memoryChatMessages.removeIf(m ->
+                (m.getSender().equalsIgnoreCase(userA) && m.getReceiver().equalsIgnoreCase(userB)) ||
+                        (m.getSender().equalsIgnoreCase(userB) && m.getReceiver().equalsIgnoreCase(userA)));
+    }
+
+    /**
+     * Lấy tất cả bạn bè đã kết bạn (mutual follow), bao gồm cả người đang Online và Offline.
+     */
+    public static synchronized List<User> getMutualFriends(String username) {
+        List<User> friends = new ArrayList<>();
+        Connection conn = getConnection();
+        if (conn != null) {
+            try {
+                String sql = "SELECT u.`username`, u.`ip_address`, u.`peer_port` " +
+                        "FROM `users` u " +
+                        "INNER JOIN `follows` f1 ON f1.`follower` = ? AND f1.`following` = u.`username` " +
+                        "INNER JOIN `follows` f2 ON f2.`follower` = u.`username` AND f2.`following` = ? " +
+                        "ORDER BY u.`username` ASC";
+                PreparedStatement ps = conn.prepareStatement(sql);
+                ps.setString(1, username);
+                ps.setString(2, username);
+                ResultSet rs = ps.executeQuery();
+                while (rs.next()) {
+                    String friendName = rs.getString("username");
+                    ClientHandler onlineHandler = Server.onlineClients.get(friendName);
+                    if (onlineHandler != null && onlineHandler.getCurrentUser() != null) {
+                        friends.add(onlineHandler.getCurrentUser());
+                    } else {
+                        // Đánh dấu peerPort = -1 để Client nhận biết user này đang Offline
+                        friends.add(new User(friendName, rs.getString("ip_address"), -1));
+                    }
+                }
+                rs.close();
+                ps.close();
+                conn.close();
+                return friends;
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+
+        for (String u : memoryProfiles.keySet()) {
+            if (!u.equals(username) && isMutualFriend(username, u)) {
+                ClientHandler onlineHandler = Server.onlineClients.get(u);
+                if (onlineHandler != null && onlineHandler.getCurrentUser() != null) {
+                    friends.add(onlineHandler.getCurrentUser());
+                } else {
+                    friends.add(new User(u, "127.0.0.1", -1));
+                }
+            }
+        }
+        return friends;
+    }
+
+    // =========================================================
+    // CÁC THAO TÁC NGHIỆP VỤ KHÁC
     // =========================================================
 
     public static synchronized void upsertUser(String username, String ip, int peerPort) {
@@ -412,7 +579,6 @@ public class DatabaseManager {
                 ps.executeUpdate();
                 ps.close();
 
-                // Tạo hồ sơ mặc định nếu chưa tồn tại
                 PreparedStatement psProfile = conn.prepareStatement("INSERT IGNORE INTO `user_profiles` (`username`, `full_name`, `it_level`, `bio`, `tech_stack`, `github_url`) " +
                         "VALUES (?, ?, 'Junior Developer', 'Lập trình viên đam mê công nghệ tại IT World.', 'Java, MySQL, Git', ?)");
                 psProfile.setString(1, username);
@@ -428,7 +594,6 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
         memoryProfiles.computeIfAbsent(username, k -> new UserProfile(username));
     }
 
@@ -450,12 +615,10 @@ public class DatabaseManager {
                         p.setAvatarBytes(rs.getBytes("avatar_data"));
                     } catch (SQLException ignored) {}
 
-                    // Danh sách Người theo dõi (Followers)
                     List<UserProfile> followers = fetchFollowUserList(conn,
                             "SELECT up.username, up.full_name, up.it_level, up.avatar_data FROM `follows` f " +
                                     "JOIN `user_profiles` up ON f.follower = up.username WHERE f.following = ?",
                             username, viewerUsername);
-                    // Danh sách Đang theo dõi (Following)
                     List<UserProfile> following = fetchFollowUserList(conn,
                             "SELECT up.username, up.full_name, up.it_level, up.avatar_data FROM `follows` f " +
                                     "JOIN `user_profiles` up ON f.following = up.username WHERE f.follower = ?",
@@ -476,7 +639,6 @@ public class DatabaseManager {
                     ps.close();
                     conn.close();
 
-                    // Lấy danh sách bài viết của riêng user này
                     List<Post> allFeed = getFeed(viewerUsername, false);
                     List<Post> ownPosts = new ArrayList<>();
                     for (Post post : allFeed) {
@@ -496,7 +658,6 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback Memory
         UserProfile p = memoryProfiles.getOrDefault(username, new UserProfile(username));
         List<UserProfile> followers = new ArrayList<>();
         List<UserProfile> following = new ArrayList<>();
@@ -636,11 +797,9 @@ public class DatabaseManager {
                         p.setCreatedAt(new java.text.SimpleDateFormat("HH:mm dd/MM/yyyy").format(ts));
                     }
 
-                    // Lượt thích
                     p.setLikesCount(queryCount(conn, "SELECT COUNT(*) FROM `post_likes` WHERE `post_id` = ?", postId));
                     p.setLikedByMe(queryCount(conn, "SELECT COUNT(*) FROM `post_likes` WHERE `post_id` = ? AND `username` = ?", postId, viewerUsername) > 0);
 
-                    // Bình luận
                     PreparedStatement psCmt = conn.prepareStatement("SELECT * FROM `comments` WHERE `post_id` = ? ORDER BY `created_at` ASC");
                     psCmt.setString(1, postId);
                     ResultSet rsCmt = psCmt.executeQuery();
@@ -671,7 +830,6 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
         for (Post p : memoryPosts) {
             if (followingOnly && !memoryFollows.contains(viewerUsername + ":" + p.getAuthor())) {
                 continue;
@@ -714,7 +872,6 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
         memoryPosts.add(0, post);
         return true;
     }
@@ -746,7 +903,6 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
         String key = postId + ":" + username;
         if (memoryLikes.contains(key)) {
             memoryLikes.remove(key);
@@ -782,7 +938,6 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
         for (Post p : memoryPosts) {
             if (p.getId().equals(comment.getPostId())) {
                 p.getComments().add(comment);
@@ -819,7 +974,6 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
         String key = follower + ":" + following;
         if (memoryFollows.contains(key)) {
             memoryFollows.remove(key);
@@ -830,9 +984,6 @@ public class DatabaseManager {
         }
     }
 
-    /**
-     * Kiểm tra hai người dùng có phải bạn bè (cả hai đều follow lẫn nhau) hay không.
-     */
     public static synchronized boolean isMutualFriend(String userA, String userB) {
         if (userA == null || userB == null || userA.equals(userB)) {
             return false;
@@ -842,8 +993,8 @@ public class DatabaseManager {
             try {
                 int count = queryCount(conn,
                         "SELECT COUNT(*) FROM `follows` " +
-                        "WHERE (`follower` = ? AND `following` = ?) " +
-                        "   OR (`follower` = ? AND `following` = ?)",
+                                "WHERE (`follower` = ? AND `following` = ?) " +
+                                "   OR (`follower` = ? AND `following` = ?)",
                         userA, userB, userB, userA);
                 conn.close();
                 return count == 2;
@@ -880,16 +1031,11 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
         for (String u : memoryProfiles.keySet()) {
             list.add(getUserProfile(u, viewerUsername));
         }
         return list;
     }
-
-    // =========================================================
-    // QUẢN LÝ THÔNG BÁO (NOTIFICATIONS)
-    // =========================================================
 
     public static synchronized void saveNotification(Notification notif) {
         if (notif == null) return;
@@ -915,7 +1061,6 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
         memoryNotifications.add(0, notif);
     }
 
@@ -949,7 +1094,6 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
         for (Notification n : memoryNotifications) {
             if (recipient.equalsIgnoreCase(n.getRecipient())) {
                 list.add(n);
@@ -974,7 +1118,6 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
         for (Notification n : memoryNotifications) {
             if (recipient.equalsIgnoreCase(n.getRecipient())) {
                 n.setRead(true);
@@ -998,7 +1141,6 @@ public class DatabaseManager {
             }
         }
 
-        // Fallback
         memoryNotifications.removeIf(n -> recipient.equalsIgnoreCase(n.getRecipient()));
     }
 
@@ -1020,11 +1162,11 @@ public class DatabaseManager {
             return 0;
         }
     }
+
     public static boolean deleteCommentAndReplies(String postId, String commentId, String requester) {
         if (commentId == null || requester == null) return false;
         try (Connection conn = getConnection()) {
             if (conn != null) {
-                // Kiểm tra quyền: người xóa phải là người viết cmt hoặc chủ bài viết
                 String checkSql = "SELECT c.author AS cmt_author, p.author AS post_author " +
                         "FROM comments c JOIN posts p ON c.post_id = p.id WHERE c.id = ?";
                 try (PreparedStatement psCheck = conn.prepareStatement(checkSql)) {
@@ -1039,7 +1181,6 @@ public class DatabaseManager {
                     }
                 }
 
-                // Xóa cả bình luận cha lẫn tất cả bình luận trả lời chứa [reply:commentId]
                 String deleteSql = "DELETE FROM comments WHERE id = ? OR (post_id = ? AND content LIKE ?)";
                 try (PreparedStatement psDel = conn.prepareStatement(deleteSql)) {
                     psDel.setString(1, commentId);

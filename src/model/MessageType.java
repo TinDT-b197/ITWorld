@@ -15,6 +15,10 @@ public enum MessageType {
     GET_IP_REQUEST,     // Client A xin IP của Client B để chuẩn bị gửi file
     GET_IP_RESPONSE,    // Server trả về IP và Port của Client B
     FILE_TRANSFER,      // Gói tin chứa dữ liệu file truyền P2P
+    VOICE_MESSAGE,
+    GET_CHAT_HISTORY_REQUEST,
+    GET_CHAT_HISTORY_RESPONSE,
+    CLEAR_CHAT_HISTORY_REQUEST,
 
     // 3. Phân hệ Bảng tin công nghệ (Newsfeed & Posts)
     GET_FEED_REQUEST,       // Yêu cầu lấy danh sách bài viết

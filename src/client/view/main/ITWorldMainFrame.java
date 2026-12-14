@@ -13,12 +13,7 @@ import client.view.chat.ChatAreaPanel;
 import client.view.feed.FeedPanel;
 import client.view.network_ui.DevNetworkPanel;
 import client.view.profile.ProfilePanel;
-import model.Comment;
-import model.Message;
-import model.MessageType;
-import model.Post;
-import model.User;
-import model.UserProfile;
+import model.*;
 
 import javax.swing.*;
 import java.awt.*;
@@ -245,6 +240,16 @@ public class ITWorldMainFrame extends JFrame {
             @Override
             public void onTextMessage(String sender, String content) {
                 chatPresenter.onTextMessageReceived(sender, content);
+            }
+
+            @Override
+            public void onVoiceMessage(String sender, byte[] wavData, int durationSec) {
+                chatPresenter.onVoiceMessageReceived(sender, wavData, durationSec);
+            }
+
+            @Override
+            public void onChatHistoryReceived(String targetUser, List<StoredChatMessage> history) {
+                chatPresenter.onChatHistoryReceived(targetUser, history);
             }
 
             @Override

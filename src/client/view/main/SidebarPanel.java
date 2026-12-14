@@ -4,7 +4,6 @@ import client.config.AppIcons;
 import client.config.UITheme;
 import client.config.UITheme.AvatarPanel;
 import client.config.UITheme.ModernScrollBarUI;
-import client.config.UITheme.ModernUserCellRenderer;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -18,6 +17,7 @@ import java.util.function.Consumer;
 public class SidebarPanel extends JPanel {
     private DefaultListModel<String> listModel = new DefaultListModel<>();
     private List<String> allUsers = new ArrayList<>();
+    private Set<String> onlineUsers = new HashSet<>();
     private JList<String> userList;
     private JTextField txtSearch;
     private Map<String, String> lastMessages = new HashMap<>();
@@ -87,11 +87,11 @@ public class SidebarPanel extends JPanel {
         top.add(searchWrapper, BorderLayout.SOUTH);
         add(top, BorderLayout.NORTH);
 
-        // 3. User List
+        // 3. User List (hiển thị chấm xanh khi Online, chấm xám khi Offline)
         userList = new JList<>(listModel);
         userList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         userList.setBackground(UITheme.BG_SIDEBAR);
-        userList.setCellRenderer(new ModernUserCellRenderer(lastMessages, lastMessageTimes));
+        userList.setCellRenderer(new FriendStatusCellRenderer());
         userList.setFixedCellHeight(68);
 
         JScrollPane scroll = new JScrollPane(userList);
@@ -112,6 +112,11 @@ public class SidebarPanel extends JPanel {
                 onUserSelected.accept(userList.getSelectedValue());
             }
         });
+    }
+
+    public void setOnlineUsers(Set<String> onlineUsers) {
+        this.onlineUsers = (onlineUsers != null) ? onlineUsers : new HashSet<>();
+        userList.repaint();
     }
 
     public void setUsers(List<String> users) {
@@ -154,4 +159,91 @@ public class SidebarPanel extends JPanel {
     }
 
     public String getSelectedUser() { return userList.getSelectedValue(); }
+
+    /**
+     * Renderer vẽ từng item bạn bè với chấm trạng thái:
+     * - Xanh lá (UITheme.ONLINE) khi đang online
+     * - Xám (#9CA3AF) khi chưa online
+     */
+    private class FriendStatusCellRenderer implements ListCellRenderer<String> {
+        @Override
+        public Component getListCellRendererComponent(JList<? extends String> list, String username,
+                                                      int index, boolean isSelected, boolean cellHasFocus) {
+            boolean isOnline = onlineUsers.contains(username);
+
+            JPanel cell = new JPanel(new BorderLayout(12, 0)) {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    if (isSelected) {
+                        g2.setColor(new Color(239, 246, 255));
+                        g2.fillRoundRect(8, 3, getWidth() - 16, getHeight() - 6, 12, 12);
+                    }
+                    g2.dispose();
+                }
+            };
+            cell.setOpaque(false);
+            cell.setBorder(new EmptyBorder(10, 16, 10, 16));
+
+            // Avatar kèm chấm trạng thái xanh / xám góc dưới bên phải
+            JPanel avatarWrapper = new JPanel(null) {
+                @Override
+                protected void paintChildren(Graphics g) {
+                    super.paintChildren(g);
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    int dotSize = 11;
+                    int x = getWidth() - dotSize - 1;
+                    int y = getHeight() - dotSize - 1;
+
+                    g2.setColor(isSelected ? new Color(239, 246, 255) : UITheme.BG_SIDEBAR);
+                    g2.fillOval(x - 2, y - 2, dotSize + 4, dotSize + 4);
+
+                    g2.setColor(isOnline ? UITheme.ONLINE : new Color(156, 163, 175));
+                    g2.fillOval(x, y, dotSize, dotSize);
+                    g2.dispose();
+                }
+            };
+            avatarWrapper.setOpaque(false);
+            avatarWrapper.setPreferredSize(new Dimension(44, 44));
+
+            AvatarPanel avatar = new AvatarPanel(username, 44, false);
+            avatar.setBounds(0, 0, 44, 44);
+            avatarWrapper.add(avatar);
+
+            JPanel center = new JPanel(new GridLayout(2, 1, 0, 3));
+            center.setOpaque(false);
+
+            JPanel topRow = new JPanel(new BorderLayout());
+            topRow.setOpaque(false);
+
+            JLabel lblUser = new JLabel(username);
+            lblUser.setFont(new Font("Segoe UI", Font.BOLD, 14));
+            lblUser.setForeground(UITheme.TEXT_MAIN);
+
+            String timeStr = lastMessageTimes.getOrDefault(username, "");
+            JLabel lblTime = new JLabel(timeStr);
+            lblTime.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+            lblTime.setForeground(UITheme.TEXT_MUTED);
+
+            topRow.add(lblUser, BorderLayout.WEST);
+            topRow.add(lblTime, BorderLayout.EAST);
+
+            String snippet = lastMessages.get(username);
+            if (snippet == null || snippet.isEmpty()) {
+                snippet = isOnline ? "Đang trực tuyến" : "Ngoại tuyến";
+            }
+            JLabel lblSnippet = new JLabel(snippet);
+            lblSnippet.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+            lblSnippet.setForeground(UITheme.TEXT_MUTED);
+
+            center.add(topRow);
+            center.add(lblSnippet);
+
+            cell.add(avatarWrapper, BorderLayout.WEST);
+            cell.add(center, BorderLayout.CENTER);
+            return cell;
+        }
+    }
 }
