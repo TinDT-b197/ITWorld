@@ -123,9 +123,14 @@ public class AudioRecorderService {
             });
             progressTimer.start();
 
-            activeClip.addLineListener(event -> {
+            final Clip startedClip = activeClip;
+            startedClip.addLineListener(event -> {
                 if (event.getType() == LineEvent.Type.STOP) {
-                    SwingUtilities.invokeLater(AudioRecorderService::stopPlayback);
+                    SwingUtilities.invokeLater(() -> {
+                        if (activeClip == startedClip) {
+                            stopPlayback();
+                        }
+                    });
                 }
             });
 

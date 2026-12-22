@@ -166,27 +166,30 @@ public class SidebarPanel extends JPanel {
      * - Xám (#9CA3AF) khi chưa online
      */
     private class FriendStatusCellRenderer implements ListCellRenderer<String> {
-        @Override
-        public Component getListCellRendererComponent(JList<? extends String> list, String username,
-                                                      int index, boolean isSelected, boolean cellHasFocus) {
-            boolean isOnline = onlineUsers.contains(username);
+        private final JPanel cell;
+        private final AvatarPanel avatar;
+        private final JLabel lblUser;
+        private final JLabel lblTime;
+        private final JLabel lblSnippet;
+        private boolean selected;
+        private boolean online;
 
-            JPanel cell = new JPanel(new BorderLayout(12, 0)) {
+        FriendStatusCellRenderer() {
+            cell = new JPanel(new BorderLayout(12, 0)) {
                 @Override
                 protected void paintComponent(Graphics g) {
-                    Graphics2D g2 = (Graphics2D) g.create();
-                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    if (isSelected) {
+                    if (selected) {
+                        Graphics2D g2 = (Graphics2D) g.create();
+                        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                         g2.setColor(new Color(239, 246, 255));
                         g2.fillRoundRect(8, 3, getWidth() - 16, getHeight() - 6, 12, 12);
+                        g2.dispose();
                     }
-                    g2.dispose();
                 }
             };
             cell.setOpaque(false);
             cell.setBorder(new EmptyBorder(10, 16, 10, 16));
 
-            // Avatar kèm chấm trạng thái xanh / xám góc dưới bên phải
             JPanel avatarWrapper = new JPanel(null) {
                 @Override
                 protected void paintChildren(Graphics g) {
@@ -197,10 +200,10 @@ public class SidebarPanel extends JPanel {
                     int x = getWidth() - dotSize - 1;
                     int y = getHeight() - dotSize - 1;
 
-                    g2.setColor(isSelected ? new Color(239, 246, 255) : UITheme.BG_SIDEBAR);
+                    g2.setColor(selected ? new Color(239, 246, 255) : UITheme.BG_SIDEBAR);
                     g2.fillOval(x - 2, y - 2, dotSize + 4, dotSize + 4);
 
-                    g2.setColor(isOnline ? UITheme.ONLINE : new Color(156, 163, 175));
+                    g2.setColor(online ? UITheme.ONLINE : new Color(156, 163, 175));
                     g2.fillOval(x, y, dotSize, dotSize);
                     g2.dispose();
                 }
@@ -208,7 +211,7 @@ public class SidebarPanel extends JPanel {
             avatarWrapper.setOpaque(false);
             avatarWrapper.setPreferredSize(new Dimension(44, 44));
 
-            AvatarPanel avatar = new AvatarPanel(username, 44, false);
+            avatar = new AvatarPanel("", 44, false);
             avatar.setBounds(0, 0, 44, 44);
             avatarWrapper.add(avatar);
 
@@ -218,23 +221,18 @@ public class SidebarPanel extends JPanel {
             JPanel topRow = new JPanel(new BorderLayout());
             topRow.setOpaque(false);
 
-            JLabel lblUser = new JLabel(username);
+            lblUser = new JLabel();
             lblUser.setFont(new Font("Segoe UI", Font.BOLD, 14));
             lblUser.setForeground(UITheme.TEXT_MAIN);
 
-            String timeStr = lastMessageTimes.getOrDefault(username, "");
-            JLabel lblTime = new JLabel(timeStr);
+            lblTime = new JLabel();
             lblTime.setFont(new Font("Segoe UI", Font.PLAIN, 11));
             lblTime.setForeground(UITheme.TEXT_MUTED);
 
             topRow.add(lblUser, BorderLayout.WEST);
             topRow.add(lblTime, BorderLayout.EAST);
 
-            String snippet = lastMessages.get(username);
-            if (snippet == null || snippet.isEmpty()) {
-                snippet = isOnline ? "Đang trực tuyến" : "Ngoại tuyến";
-            }
-            JLabel lblSnippet = new JLabel(snippet);
+            lblSnippet = new JLabel();
             lblSnippet.setFont(new Font("Segoe UI", Font.PLAIN, 12));
             lblSnippet.setForeground(UITheme.TEXT_MUTED);
 
@@ -243,6 +241,24 @@ public class SidebarPanel extends JPanel {
 
             cell.add(avatarWrapper, BorderLayout.WEST);
             cell.add(center, BorderLayout.CENTER);
+        }
+
+        @Override
+        public Component getListCellRendererComponent(JList<? extends String> list, String username,
+                                                      int index, boolean isSelected, boolean cellHasFocus) {
+            this.selected = isSelected;
+            this.online = onlineUsers.contains(username);
+
+            avatar.setUserName(username);
+            lblUser.setText(username);
+            lblTime.setText(lastMessageTimes.getOrDefault(username, ""));
+
+            String snippet = lastMessages.get(username);
+            if (snippet == null || snippet.isEmpty()) {
+                snippet = this.online ? "Đang trực tuyến" : "Ngoại tuyến";
+            }
+            lblSnippet.setText(snippet);
+
             return cell;
         }
     }

@@ -1,6 +1,7 @@
 package client.view.chat;
 
 public class ChatMessage {
+    private String id;
     private final String sender;
     private final String content;
     private final String time;
@@ -9,6 +10,7 @@ public class ChatMessage {
     private final boolean isFile;
     private final String fileName;
     private final String filePath;
+    private boolean recalled = false;
 
     private byte[] audioData;
     private int audioDurationSec;
@@ -24,6 +26,8 @@ public class ChatMessage {
         this.fileName = fileName;
         this.filePath = filePath;
     }
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
 
     public String sender() { return sender; }
     public String content() { return content; }
@@ -52,4 +56,6 @@ public class ChatMessage {
 
     public int getAudioDurationSec() { return audioDurationSec; }
     public void setAudioDurationSec(int audioDurationSec) { this.audioDurationSec = audioDurationSec; }
+    public boolean isRecalled() { return recalled; }
+    public void setRecalled(boolean recalled) { this.recalled = recalled; }
 }

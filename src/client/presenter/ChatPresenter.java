@@ -39,6 +39,7 @@ public class ChatPresenter {
         this.chatArea = chatArea;
         if (this.chatArea != null) {
             this.chatArea.setOnSendVoice(this::sendVoiceMessage);
+            this.chatArea.setOnRecallMessage(this::recallMessage);
         }
     }
 
@@ -60,9 +61,10 @@ public class ChatPresenter {
     public void sendTextMessage(String text) {
         String receiver = (sidebar != null) ? sidebar.getSelectedUser() : null;
         if (receiver == null) return;
+        String msgId = UUID.randomUUID().toString();
         try {
-            ClientNetworkService.sendText(out, myUsername, receiver, text);
-            addTextMessage(receiver, myUsername, text, true);
+            ClientNetworkService.sendText(out, myUsername, receiver, text, msgId);
+            addTextMessage(receiver, myUsername, text, true, msgId);
         } catch (IOException e) {
             addTextMessage(receiver, "System", "[!] Lỗi kết nối máy chủ", true);
         }
@@ -71,16 +73,57 @@ public class ChatPresenter {
     public void sendVoiceMessage(byte[] wavData, int durationSec) {
         String receiver = (sidebar != null) ? sidebar.getSelectedUser() : null;
         if (receiver == null || wavData == null || wavData.length == 0) return;
+        String msgId = UUID.randomUUID().toString();
         try {
-            ClientNetworkService.sendVoiceMessage(out, myUsername, receiver, wavData, durationSec);
-            addVoiceMessage(receiver, myUsername, wavData, durationSec, true);
+            ClientNetworkService.sendVoiceMessage(out, myUsername, receiver, wavData, durationSec, msgId);
+            addVoiceMessage(receiver, myUsername, wavData, durationSec, true, msgId);
         } catch (IOException e) {
             addTextMessage(receiver, "System", "[!] Lỗi gửi tin nhắn thoại", true);
         }
     }
 
     public void onVoiceMessageReceived(String sender, byte[] wavData, int durationSec) {
-        SwingUtilities.invokeLater(() -> addVoiceMessage(sender, sender, wavData, durationSec, false));
+        onVoiceMessageReceived(sender, wavData, durationSec, null);
+    }
+
+    public void onVoiceMessageReceived(String sender, byte[] wavData, int durationSec, String messageId) {
+        SwingUtilities.invokeLater(() -> addVoiceMessage(sender, sender, wavData, durationSec, false, messageId));
+    }
+
+    public void recallMessage(ChatMessage msg) {
+        String receiver = (sidebar != null) ? sidebar.getSelectedUser() : null;
+        if (receiver == null || msg == null || msg.getId() == null || msg.getId().isEmpty()) return;
+        try {
+            ClientNetworkService.recallMessage(out, myUsername, receiver, msg.getId());
+        } catch (IOException e) {
+            addTextMessage(receiver, "System", "[!] Lỗi thu hồi tin nhắn", true);
+        }
+    }
+
+    public void onMessageRecalled(String sender, String receiver, String messageId) {
+        if (messageId == null || messageId.isEmpty()) return;
+        String targetUser = sender.equalsIgnoreCase(myUsername) ? receiver : sender;
+        List<ChatMessage> list = histories.get(targetUser);
+        if (list != null) {
+            for (ChatMessage cm : list) {
+                if (messageId.equals(cm.getId())) {
+                    cm.setRecalled(true);
+                    cm.setAudioData(null);
+                    break;
+                }
+            }
+        }
+        SwingUtilities.invokeLater(() -> {
+            if (list != null && !list.isEmpty() && sidebar != null) {
+                ChatMessage last = list.get(list.size() - 1);
+                if (messageId.equals(last.getId())) {
+                    sidebar.updateSnippet(targetUser, "Tin nhắn đã được thu hồi", last.getTime());
+                }
+            }
+            if (sidebar != null && targetUser.equals(sidebar.getSelectedUser()) && chatArea != null) {
+                chatArea.displayHistory(list);
+            }
+        });
     }
 
     public void onChatHistoryReceived(String targetUser, List<StoredChatMessage> storedList) {
@@ -92,7 +135,10 @@ public class ChatPresenter {
                         s.getSender(), s.getContent(), s.getCreatedAt(),
                         isMe, false, false, null, null
                 );
-                if ("VOICE".equalsIgnoreCase(s.getMsgType()) && s.getAudioData() != null) {
+                cm.setId(s.getId());
+                if ("RECALLED".equalsIgnoreCase(s.getMsgType())) {
+                    cm.setRecalled(true);
+                } else if ("VOICE".equalsIgnoreCase(s.getMsgType()) && s.getAudioData() != null) {
                     cm.setAudioData(s.getAudioData());
                     cm.setAudioDurationSec(s.getAudioDuration());
                 }
@@ -104,9 +150,14 @@ public class ChatPresenter {
         SwingUtilities.invokeLater(() -> {
             if (!converted.isEmpty() && sidebar != null) {
                 ChatMessage last = converted.get(converted.size() - 1);
-                String snippet = last.isVoiceMessage()
-                        ? String.format("[Thoại] 00:%02d", last.getAudioDurationSec())
-                        : last.getContent();
+                String snippet;
+                if (last.isRecalled()) {
+                    snippet = "Tin nhắn đã được thu hồi";
+                } else if (last.isVoiceMessage()) {
+                    snippet = String.format("[Thoại] 00:%02d", last.getAudioDurationSec());
+                } else {
+                    snippet = last.getContent();
+                }
                 sidebar.updateSnippet(targetUser, snippet, last.getTime());
             }
             if (sidebar != null && targetUser.equals(sidebar.getSelectedUser()) && chatArea != null) {
@@ -138,7 +189,11 @@ public class ChatPresenter {
     }
 
     public void onTextMessageReceived(String sender, String content) {
-        SwingUtilities.invokeLater(() -> addTextMessage(sender, sender, content, false));
+        onTextMessageReceived(sender, content, null);
+    }
+
+    public void onTextMessageReceived(String sender, String content, String messageId) {
+        SwingUtilities.invokeLater(() -> addTextMessage(sender, sender, content, false, messageId));
     }
 
     public void onUserListUpdated(List<User> users) {
@@ -205,9 +260,14 @@ public class ChatPresenter {
     }
 
     public void addTextMessage(String targetUser, String sender, String message, boolean isMe) {
+        addTextMessage(targetUser, sender, message, isMe, null);
+    }
+
+    public void addTextMessage(String targetUser, String sender, String message, boolean isMe, String messageId) {
         String time = new SimpleDateFormat("HH:mm").format(new Date());
         boolean isSystem = sender.equalsIgnoreCase("System");
         ChatMessage item = new ChatMessage(sender, message, time, isMe, isSystem, false, null, null);
+        item.setId(messageId);
 
         histories.computeIfAbsent(targetUser, k -> new ArrayList<>()).add(item);
         if (sidebar != null) {
@@ -220,8 +280,13 @@ public class ChatPresenter {
     }
 
     public void addVoiceMessage(String targetUser, String sender, byte[] wavData, int durationSec, boolean isMe) {
+        addVoiceMessage(targetUser, sender, wavData, durationSec, isMe, null);
+    }
+
+    public void addVoiceMessage(String targetUser, String sender, byte[] wavData, int durationSec, boolean isMe, String messageId) {
         String time = new SimpleDateFormat("HH:mm").format(new Date());
         ChatMessage item = new ChatMessage(sender, "[Tin nhắn thoại]", time, isMe, false, false, null, null);
+        item.setId(messageId);
         item.setAudioData(wavData);
         item.setAudioDurationSec(durationSec);
 

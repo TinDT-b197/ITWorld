@@ -34,7 +34,7 @@ public class ChatAreaPanel extends JPanel {
     private JButton btnVoiceCancel;
     private Timer recordTimer;
     private boolean isRecordingVoice = false;
-
+    private Consumer<ChatMessage> onRecallMessage;
     public ChatAreaPanel(Consumer<String> onSend, Runnable onAttach, Runnable onClear) {
         setLayout(cardLayout);
         setBackground(UITheme.BG_CHAT);
@@ -86,6 +86,10 @@ public class ChatAreaPanel extends JPanel {
         return empty;
     }
 
+    public void setOnRecallMessage(Consumer<ChatMessage> onRecallMessage) {
+        this.onRecallMessage = onRecallMessage;
+    }
+
     private JPanel createActiveChat(Consumer<String> onSend, Runnable onAttach, Runnable onClear) {
         JPanel active = new JPanel(new BorderLayout());
         active.setBackground(UITheme.BG_CHAT);
@@ -125,7 +129,7 @@ public class ChatAreaPanel extends JPanel {
 
         IconButton btnFile = new IconButton("clip", "Gửi tệp tin");
         btnFile.addActionListener(e -> onAttach.run());
-        IconButton btnClear = new IconButton("trash", "Xoá cuộc trò chuyện");
+        IconButton btnClear = new IconButton("trash", "Xoá cuộc trò chuyện phía tôi");
         btnClear.addActionListener(e -> onClear.run());
 
         actions.add(btnFile);
@@ -146,7 +150,6 @@ public class ChatAreaPanel extends JPanel {
         chatScroll.getViewport().setBackground(UITheme.BG_CHAT);
         chatScroll.getVerticalScrollBar().setUI(new ModernScrollBarUI());
         chatScroll.getVerticalScrollBar().setPreferredSize(new Dimension(7, 0));
-        chatScroll.getVerticalScrollBar().setUnitIncrement(16);
         active.add(chatScroll, BorderLayout.CENTER);
 
         // 3. Thanh nhập liệu
@@ -213,14 +216,29 @@ public class ChatAreaPanel extends JPanel {
                     g2.setFont(getFont());
                     FontMetrics fm = g2.getFontMetrics();
                     int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
-                    g2.drawString(isRecordingVoice ? "Đang thu âm từ micro..." : "Nhập tin nhắn... (Nhấn Enter để gửi)", getInsets().left, y);
+                    g2.drawString(isRecordingVoice ? "Đang thu âm từ micro..." : "Nhập tin nhắn... (Nhấn Enter để gửi)", getInsets().left + 3, y);
                     g2.dispose();
                 }
             }
         };
         messageField.setOpaque(false);
-        messageField.setBorder(new EmptyBorder(6, 10, 6, 10));
+        messageField.setBorder(new EmptyBorder(8, 12, 8, 12));
         messageField.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        messageField.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusGained(java.awt.event.FocusEvent e) { messageField.repaint(); }
+            @Override
+            public void focusLost(java.awt.event.FocusEvent e) { messageField.repaint(); }
+        });
+        messageField.addCaretListener(e -> {
+            int avail = messageField.getWidth() - messageField.getInsets().left - messageField.getInsets().right;
+            if (avail > 0) {
+                FontMetrics fm = messageField.getFontMetrics(messageField.getFont());
+                if (fm.stringWidth(messageField.getText()) <= avail) {
+                    messageField.setScrollOffset(0);
+                }
+            }
+        });
 
         btnSend = new SendButton();
         btnSend.addActionListener(e -> send(onSend));
@@ -307,6 +325,7 @@ public class ChatAreaPanel extends JPanel {
         if (!txt.isEmpty()) {
             onSend.accept(txt);
             messageField.setText("");
+            messageField.setScrollOffset(0);
         }
     }
 
@@ -347,10 +366,10 @@ public class ChatAreaPanel extends JPanel {
     }
 
     private JComponent buildMessageRow(ChatMessage msg) {
-        if (msg.isVoiceMessage()) {
-            return new MessengerVoiceBubble(msg);
+        if (msg.isVoiceMessage() && !msg.isRecalled()) {
+            return new MessengerVoiceBubble(msg, this, onRecallMessage);
         }
-        return MessageBubbleFactory.createBubble(msg, this);
+        return MessageBubbleFactory.createBubble(msg, this, onRecallMessage);
     }
 
     private void scrollToBottom() {
@@ -366,7 +385,7 @@ public class ChatAreaPanel extends JPanel {
         private final JComponent waveCanvas;
         private final JButton btnPlayPause;
 
-        public MessengerVoiceBubble(ChatMessage msg) {
+        public MessengerVoiceBubble(ChatMessage msg, Component parent, Consumer<ChatMessage> onRecall) {
             this.msg = msg;
             boolean isMe = msg.isMe();
 
@@ -507,6 +526,39 @@ public class ChatAreaPanel extends JPanel {
             bubble.add(btnPlayPause, BorderLayout.WEST);
             bubble.add(waveCanvas, BorderLayout.CENTER);
             bubble.add(lblDuration, BorderLayout.EAST);
+
+            if (msg.isMe() && onRecall != null && msg.getId() != null && !msg.getId().isEmpty()) {
+                JPopupMenu popup = new JPopupMenu();
+                JMenuItem itemRecall = new JMenuItem("Thu hồi tin nhắn");
+                itemRecall.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+                itemRecall.addActionListener(e -> {
+                    int confirm = JOptionPane.showConfirmDialog(
+                            parent,
+                            "Thu hồi tin nhắn với mọi người ?",
+                            "Xác nhận thu hồi",
+                            JOptionPane.YES_NO_OPTION
+                    );
+                    if (confirm == JOptionPane.YES_OPTION) {
+                        onRecall.accept(msg);
+                    }
+                });
+                popup.add(itemRecall);
+
+                MouseAdapter popupListener = new MouseAdapter() {
+                    @Override
+                    public void mousePressed(MouseEvent e) {
+                        if (e.isPopupTrigger()) popup.show(e.getComponent(), e.getX(), e.getY());
+                    }
+
+                    @Override
+                    public void mouseReleased(MouseEvent e) {
+                        if (e.isPopupTrigger()) popup.show(e.getComponent(), e.getX(), e.getY());
+                    }
+                };
+                bubble.addMouseListener(popupListener);
+                waveCanvas.addMouseListener(popupListener);
+                lblDuration.addMouseListener(popupListener);
+            }
 
             rowAddWithTime(bubble, isMe, msg.time());
         }

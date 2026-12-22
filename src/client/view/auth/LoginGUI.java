@@ -415,11 +415,34 @@ public class LoginGUI extends JFrame {
             this.placeholder = placeholder;
             setFont(new Font("Segoe UI", Font.PLAIN, 13));
             setForeground(COLOR_TEXT_MAIN);
-            setBorder(new EmptyBorder(8, 36, 8, 12));
-            setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
-            setPreferredSize(new Dimension(0, 38));
+            setBorder(new EmptyBorder(8, 38, 8, 12));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+            setPreferredSize(new Dimension(260, 40));
             setAlignmentX(Component.LEFT_ALIGNMENT);
             setOpaque(false);
+            if (initialText != null && !initialText.isEmpty()) {
+                SwingUtilities.invokeLater(() -> {
+                    setCaretPosition(0);
+                    setScrollOffset(0);
+                });
+            }
+            addFocusListener(new java.awt.event.FocusAdapter() {
+                @Override
+                public void focusGained(java.awt.event.FocusEvent e) { repaint(); }
+                @Override
+                public void focusLost(java.awt.event.FocusEvent e) { repaint(); }
+            });
+            addCaretListener(e -> ensureStartVisible());
+        }
+
+        private void ensureStartVisible() {
+            int avail = getWidth() - getInsets().left - getInsets().right;
+            if (avail > 0) {
+                FontMetrics fm = getFontMetrics(getFont());
+                if (fm.stringWidth(getText()) <= avail) {
+                    setScrollOffset(0);
+                }
+            }
         }
 
         @Override
@@ -438,18 +461,20 @@ public class LoginGUI extends JFrame {
                 Color c = isFocusOwner() ? COLOR_PRIMARY : new Color(148, 163, 184);
                 AppIcons.drawInputIcon(g2, icon, 12, getHeight() / 2, c);
             }
+            g2.dispose();
 
-            super.paintComponent(g2);
+            super.paintComponent(g);
 
             if (getText().isEmpty() && !isFocusOwner() && placeholder != null) {
-                g2.setFont(getFont());
-                g2.setColor(new Color(148, 163, 184));
-                FontMetrics fm = g2.getFontMetrics();
+                Graphics2D p2 = (Graphics2D) g.create();
+                p2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                p2.setFont(getFont());
+                p2.setColor(new Color(148, 163, 184));
+                FontMetrics fm = p2.getFontMetrics();
                 int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
-                g2.drawString(placeholder, getInsets().left, y);
+                p2.drawString(placeholder, getInsets().left + 3, y);
+                p2.dispose();
             }
-
-            g2.dispose();
         }
     }
 
@@ -462,11 +487,28 @@ public class LoginGUI extends JFrame {
             this.placeholder = placeholder;
             setFont(new Font("Segoe UI", Font.PLAIN, 13));
             setForeground(COLOR_TEXT_MAIN);
-            setBorder(new EmptyBorder(8, 36, 8, 12));
-            setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
-            setPreferredSize(new Dimension(0, 38));
+            setBorder(new EmptyBorder(8, 38, 8, 12));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+            setPreferredSize(new Dimension(260, 40));
             setAlignmentX(Component.LEFT_ALIGNMENT);
             setOpaque(false);
+            addFocusListener(new java.awt.event.FocusAdapter() {
+                @Override
+                public void focusGained(java.awt.event.FocusEvent e) { repaint(); }
+                @Override
+                public void focusLost(java.awt.event.FocusEvent e) { repaint(); }
+            });
+            addCaretListener(e -> ensureStartVisible());
+        }
+
+        private void ensureStartVisible() {
+            int avail = getWidth() - getInsets().left - getInsets().right;
+            if (avail > 0) {
+                FontMetrics fm = getFontMetrics(getFont());
+                if (fm.stringWidth(String.valueOf(getPassword())) <= avail) {
+                    setScrollOffset(0);
+                }
+            }
         }
 
         @Override
@@ -485,18 +527,20 @@ public class LoginGUI extends JFrame {
                 Color c = isFocusOwner() ? COLOR_PRIMARY : new Color(148, 163, 184);
                 AppIcons.drawInputIcon(g2, icon, 12, getHeight() / 2, c);
             }
+            g2.dispose();
 
-            super.paintComponent(g2);
+            super.paintComponent(g);
 
             if (getPassword().length == 0 && !isFocusOwner() && placeholder != null) {
-                g2.setFont(getFont());
-                g2.setColor(new Color(148, 163, 184));
-                FontMetrics fm = g2.getFontMetrics();
+                Graphics2D p2 = (Graphics2D) g.create();
+                p2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                p2.setFont(getFont());
+                p2.setColor(new Color(148, 163, 184));
+                FontMetrics fm = p2.getFontMetrics();
                 int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
-                g2.drawString(placeholder, getInsets().left, y);
+                p2.drawString(placeholder, getInsets().left + 3, y);
+                p2.dispose();
             }
-
-            g2.dispose();
         }
     }
 

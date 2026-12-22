@@ -38,6 +38,7 @@ public class FeedPanel extends JPanel {
     private final Set<String> expandedCommentPostIds = new HashSet<>();
     private String pendingScrollPostId = null;
     private boolean shouldResetScroll = true;
+    private Timer searchDebounceTimer;
 
     public FeedPanel(String currentUsername,
                      Consumer<Boolean> onRefreshFeed,
@@ -234,7 +235,11 @@ public class FeedPanel extends JPanel {
         String query = txtSearch.getText().trim();
         btnClearSearch.setVisible(!query.isEmpty());
         shouldResetScroll = true;
-        renderFilteredPosts();
+        if (searchDebounceTimer == null) {
+            searchDebounceTimer = new Timer(220, e -> renderFilteredPosts());
+            searchDebounceTimer.setRepeats(false);
+        }
+        searchDebounceTimer.restart();
     }
 
     private JButton createFilterButton(String text, boolean active) {

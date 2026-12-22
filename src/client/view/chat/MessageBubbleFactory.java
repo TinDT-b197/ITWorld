@@ -3,17 +3,24 @@ package client.view.chat;
 import client.config.UITheme;
 import client.config.UITheme.AvatarPanel;
 
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 public class MessageBubbleFactory {
+
+    private static final Map<String, ImageIcon> IMAGE_THUMB_CACHE = new ConcurrentHashMap<>();
 
     private static final Set<String> VIDEO_EXTS = new HashSet<>(Arrays.asList(
             "mp4", "mov", "avi", "mkv", "webm", "m4v", "flv", "wmv"
@@ -24,6 +31,10 @@ public class MessageBubbleFactory {
     ));
 
     public static JPanel createBubble(ChatMessage msg, Component parent) {
+        return createBubble(msg, parent, null);
+    }
+
+    public static JPanel createBubble(ChatMessage msg, Component parent, Consumer<ChatMessage> onRecall) {
         JPanel row = new JPanel(new BorderLayout());
         row.setOpaque(false);
         row.setBorder(new EmptyBorder(3, 16, 3, 16));
@@ -51,6 +62,46 @@ public class MessageBubbleFactory {
             center.setOpaque(false);
             center.add(pill);
             row.add(center, BorderLayout.CENTER);
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
+            return row;
+        }
+
+        // 1b. Tin nhắn đã bị thu hồi
+        if (msg.isRecalled()) {
+            JPanel recalledBubble = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)) {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2.setColor(new Color(241, 245, 249));
+                    g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 18, 18);
+                    g2.setColor(UITheme.BORDER);
+                    g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 18, 18);
+                    g2.dispose();
+                    super.paintComponent(g);
+                }
+            };
+            recalledBubble.setOpaque(false);
+            recalledBubble.setBorder(new EmptyBorder(8, 14, 8, 14));
+
+            JLabel lblRecalled = new JLabel("Tin nhắn đã được thu hồi");
+            lblRecalled.setFont(new Font("Segoe UI", Font.ITALIC, 13));
+            lblRecalled.setForeground(UITheme.TEXT_MUTED);
+            recalledBubble.add(lblRecalled);
+
+            if (msg.isMe()) {
+                JPanel rightBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+                rightBox.setOpaque(false);
+                rightBox.add(recalledBubble);
+                rightBox.add(new AvatarPanel(msg.getSender(), 32, false));
+                row.add(rightBox, BorderLayout.EAST);
+            } else {
+                JPanel leftBox = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+                leftBox.setOpaque(false);
+                leftBox.add(new AvatarPanel(msg.getSender(), 32, false));
+                leftBox.add(recalledBubble);
+                row.add(leftBox, BorderLayout.WEST);
+            }
             row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
             return row;
         }
@@ -110,6 +161,39 @@ public class MessageBubbleFactory {
         }
         bubble.add(lblText, BorderLayout.CENTER);
 
+        // Menu chuột phải để Thu hồi tin nhắn của chính mình
+        if (msg.isMe() && onRecall != null && msg.getId() != null && !msg.getId().isEmpty()) {
+            JPopupMenu popup = new JPopupMenu();
+            JMenuItem itemRecall = new JMenuItem("Thu hồi tin nhắn");
+            itemRecall.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+            itemRecall.addActionListener(e -> {
+                int confirm = JOptionPane.showConfirmDialog(
+                        parent,
+                        "Thu hồi tin nhắn này đối với cả hai phía?",
+                        "Xác nhận thu hồi",
+                        JOptionPane.YES_NO_OPTION
+                );
+                if (confirm == JOptionPane.YES_OPTION) {
+                    onRecall.accept(msg);
+                }
+            });
+            popup.add(itemRecall);
+
+            MouseAdapter popupListener = new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    if (e.isPopupTrigger()) popup.show(e.getComponent(), e.getX(), e.getY());
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    if (e.isPopupTrigger()) popup.show(e.getComponent(), e.getX(), e.getY());
+                }
+            };
+            bubble.addMouseListener(popupListener);
+            lblText.addMouseListener(popupListener);
+        }
+
         JPanel metaPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         metaPanel.setOpaque(false);
 
@@ -161,17 +245,12 @@ public class MessageBubbleFactory {
         String ext = getFileExtension(fname);
         File file = (msg.getFilePath() != null) ? new File(msg.getFilePath()) : null;
 
-        // 1. Nếu là VIDEO -> Trình phát Video trực tiếp ngay trên bong bóng tin nhắn
         if (VIDEO_EXTS.contains(ext) && file != null && file.exists()) {
             return new InlineVideoPlayerPanel(file, fname, msg.getTime(), msg.isMe(), parent);
         }
-
-        // 2. Nếu là HÌNH ẢNH -> Hiển thị ảnh xem trước trực tiếp trong khung chat
         if (IMAGE_EXTS.contains(ext) && file != null && file.exists()) {
             return createInlineImageCard(file, msg, parent);
         }
-
-        // 3. Các tệp tài liệu khác
         return createGenericFileCard(msg, parent);
     }
 
@@ -183,30 +262,77 @@ public class MessageBubbleFactory {
                 new EmptyBorder(6, 6, 6, 6)
         ));
 
-        ImageIcon rawIcon = new ImageIcon(imgFile.getAbsolutePath());
-        int w = rawIcon.getIconWidth();
-        int h = rawIcon.getIconHeight();
-        int maxW = 280;
-        int maxH = 210;
-        if (w > 0 && h > 0) {
-            double scale = Math.min((double) maxW / w, (double) maxH / h);
-            if (scale < 1.0) {
-                w = (int) (w * scale);
-                h = (int) (h * scale);
+        String cacheKey = imgFile.getAbsolutePath() + "_" + imgFile.lastModified();
+        JLabel lblImg = new JLabel();
+        lblImg.setHorizontalAlignment(SwingConstants.CENTER);
+        lblImg.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        lblImg.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                try {
+                    Desktop.getDesktop().open(imgFile);
+                } catch (Exception ignored) {}
             }
-            Image scaled = rawIcon.getImage().getScaledInstance(w, h, Image.SCALE_SMOOTH);
-            JLabel lblImg = new JLabel(new ImageIcon(scaled));
-            lblImg.setCursor(new Cursor(Cursor.HAND_CURSOR));
-            lblImg.addMouseListener(new MouseAdapter() {
+        });
+
+        ImageIcon cached = IMAGE_THUMB_CACHE.get(cacheKey);
+        if (cached != null) {
+            lblImg.setIcon(cached);
+        } else {
+            lblImg.setText("Đang tải ảnh...");
+            lblImg.setFont(new Font("Segoe UI", Font.ITALIC, 11));
+            lblImg.setForeground(UITheme.TEXT_MUTED);
+            lblImg.setPreferredSize(new Dimension(220, 140));
+
+            new SwingWorker<ImageIcon, Void>() {
                 @Override
-                public void mouseClicked(MouseEvent e) {
+                protected ImageIcon doInBackground() {
                     try {
-                        Desktop.getDesktop().open(imgFile);
-                    } catch (Exception ignored) {}
+                        BufferedImage src = ImageIO.read(imgFile);
+                        if (src == null) return null;
+                        int w = src.getWidth();
+                        int h = src.getHeight();
+                        int maxW = 280;
+                        int maxH = 210;
+                        if (w <= 0 || h <= 0) return null;
+                        double scale = Math.min((double) maxW / w, (double) maxH / h);
+                        if (scale < 1.0) {
+                            w = Math.max(1, (int) (w * scale));
+                            h = Math.max(1, (int) (h * scale));
+                            BufferedImage resized = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+                            Graphics2D g2 = resized.createGraphics();
+                            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                            g2.drawImage(src, 0, 0, w, h, null);
+                            g2.dispose();
+                            return new ImageIcon(resized);
+                        }
+                        return new ImageIcon(src);
+                    } catch (Exception e) {
+                        return null;
+                    }
                 }
-            });
-            card.add(lblImg, BorderLayout.CENTER);
+
+                @Override
+                protected void done() {
+                    try {
+                        ImageIcon icon = get();
+                        if (icon != null) {
+                            IMAGE_THUMB_CACHE.put(cacheKey, icon);
+                            lblImg.setText(null);
+                            lblImg.setPreferredSize(null);
+                            lblImg.setIcon(icon);
+                            card.revalidate();
+                            card.repaint();
+                        } else {
+                            lblImg.setText("Không thể hiển thị ảnh");
+                        }
+                    } catch (Exception ignored) {
+                        lblImg.setText("Không thể hiển thị ảnh");
+                    }
+                }
+            }.execute();
         }
+        card.add(lblImg, BorderLayout.CENTER);
 
         JLabel lblMeta = new JLabel("🖼 " + msg.getFileName() + " • " + msg.getTime());
         lblMeta.setFont(new Font("Segoe UI", Font.PLAIN, 11));
