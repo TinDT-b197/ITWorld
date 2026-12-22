@@ -195,8 +195,16 @@ public class DatabaseManager {
                 "`audio_duration` INT DEFAULT 0, " +
                 "`created_at` VARCHAR(20) NOT NULL, " +
                 "`timestamp_ms` BIGINT NOT NULL, " +
+                "`deleted_by_sender` BOOLEAN NOT NULL DEFAULT FALSE, " +
+                "`deleted_by_receiver` BOOLEAN NOT NULL DEFAULT FALSE, " +
                 "INDEX `idx_chat_pair` (`sender`, `receiver`, `timestamp_ms`)" +
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        try {
+            stmt.executeUpdate("ALTER TABLE `chat_messages` ADD COLUMN `deleted_by_sender` BOOLEAN NOT NULL DEFAULT FALSE");
+        } catch (SQLException ignored) {}
+        try {
+            stmt.executeUpdate("ALTER TABLE `chat_messages` ADD COLUMN `deleted_by_receiver` BOOLEAN NOT NULL DEFAULT FALSE");
+        } catch (SQLException ignored) {}
 
         stmt.close();
     }
@@ -244,6 +252,42 @@ public class DatabaseManager {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    public static synchronized boolean recallChatMessage(String messageId, String sender) {
+        if (messageId == null || messageId.trim().isEmpty() || sender == null) return false;
+        Connection conn = getConnection();
+        if (conn != null) {
+            try {
+                String sql = "UPDATE `chat_messages` SET `content` = 'Tin nhắn đã được thu hồi', `msg_type` = 'RECALLED', `audio_data` = NULL WHERE `id` = ? AND `sender` = ?";
+                PreparedStatement ps = conn.prepareStatement(sql);
+                ps.setString(1, messageId);
+                ps.setString(2, sender);
+                int affected = ps.executeUpdate();
+                ps.close();
+                conn.close();
+                return affected > 0;
+            } catch (SQLException e) {
+                e.printStackTrace();
+                return false;
+            }
+        }
+
+        for (int i = 0; i < memoryChatMessages.size(); i++) {
+            StoredChatMessage m = memoryChatMessages.get(i);
+            if (messageId.equals(m.getId()) && sender.equalsIgnoreCase(m.getSender())) {
+                StoredChatMessage recalled = new StoredChatMessage(
+                        m.getSender(), m.getReceiver(), "RECALLED", "Tin nhắn đã được thu hồi",
+                        null, 0, m.getCreatedAt()
+                );
+                recalled.setId(m.getId());
+                recalled.setDeletedBySender(m.isDeletedBySender());
+                recalled.setDeletedByReceiver(m.isDeletedByReceiver());
+                memoryChatMessages.set(i, recalled);
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void initMemoryFallback() {
@@ -443,7 +487,9 @@ public class DatabaseManager {
             }
         }
 
-        memoryChatMessages.add(new StoredChatMessage(sender, receiver, msgType, content, audioData, audioDuration, createdAt));
+        StoredChatMessage memMsg = new StoredChatMessage(sender, receiver, msgType, content, audioData, audioDuration, createdAt);
+        memMsg.setId(id);
+        memoryChatMessages.add(memMsg);
     }
 
     public static synchronized List<StoredChatMessage> getChatHistory(String userA, String userB) {
@@ -452,9 +498,10 @@ public class DatabaseManager {
         if (conn != null) {
             try {
                 PreparedStatement ps = conn.prepareStatement(
-                        "SELECT `sender`, `receiver`, `msg_type`, `content`, `audio_data`, `audio_duration`, `created_at` " +
+                        "SELECT `id`, `sender`, `receiver`, `msg_type`, `content`, `audio_data`, `audio_duration`, `created_at` " +
                                 "FROM `chat_messages` " +
-                                "WHERE (`sender` = ? AND `receiver` = ?) OR (`sender` = ? AND `receiver` = ?) " +
+                                "WHERE (`sender` = ? AND `receiver` = ? AND `deleted_by_sender` = FALSE) " +
+                                "   OR (`sender` = ? AND `receiver` = ? AND `deleted_by_receiver` = FALSE) " +
                                 "ORDER BY `timestamp_ms` ASC");
                 ps.setString(1, userA);
                 ps.setString(2, userB);
@@ -462,7 +509,7 @@ public class DatabaseManager {
                 ps.setString(4, userA);
                 ResultSet rs = ps.executeQuery();
                 while (rs.next()) {
-                    list.add(new StoredChatMessage(
+                    StoredChatMessage scm = new StoredChatMessage(
                             rs.getString("sender"),
                             rs.getString("receiver"),
                             rs.getString("msg_type"),
@@ -470,7 +517,9 @@ public class DatabaseManager {
                             rs.getBytes("audio_data"),
                             rs.getInt("audio_duration"),
                             rs.getString("created_at")
-                    ));
+                    );
+                    scm.setId(rs.getString("id"));
+                    list.add(scm);
                 }
                 rs.close();
                 ps.close();
@@ -482,26 +531,38 @@ public class DatabaseManager {
         }
 
         for (StoredChatMessage m : memoryChatMessages) {
-            if ((m.getSender().equalsIgnoreCase(userA) && m.getReceiver().equalsIgnoreCase(userB)) ||
-                    (m.getSender().equalsIgnoreCase(userB) && m.getReceiver().equalsIgnoreCase(userA))) {
+            boolean sentByViewer = m.getSender().equalsIgnoreCase(userA) && m.getReceiver().equalsIgnoreCase(userB) && !m.isDeletedBySender();
+            boolean receivedByViewer = m.getSender().equalsIgnoreCase(userB) && m.getReceiver().equalsIgnoreCase(userA) && !m.isDeletedByReceiver();
+            if (sentByViewer || receivedByViewer) {
                 list.add(m);
             }
         }
         return list;
     }
 
-    public static synchronized void deleteChatHistory(String userA, String userB) {
+    public static synchronized void deleteChatHistory(String viewer, String targetUser) {
         Connection conn = getConnection();
         if (conn != null) {
             try {
-                PreparedStatement ps = conn.prepareStatement(
-                        "DELETE FROM `chat_messages` WHERE (`sender` = ? AND `receiver` = ?) OR (`sender` = ? AND `receiver` = ?)");
-                ps.setString(1, userA);
-                ps.setString(2, userB);
-                ps.setString(3, userB);
-                ps.setString(4, userA);
-                ps.executeUpdate();
-                ps.close();
+                PreparedStatement ps1 = conn.prepareStatement(
+                        "UPDATE `chat_messages` SET `deleted_by_sender` = TRUE WHERE `sender` = ? AND `receiver` = ?");
+                ps1.setString(1, viewer);
+                ps1.setString(2, targetUser);
+                ps1.executeUpdate();
+                ps1.close();
+
+                PreparedStatement ps2 = conn.prepareStatement(
+                        "UPDATE `chat_messages` SET `deleted_by_receiver` = TRUE WHERE `sender` = ? AND `receiver` = ?");
+                ps2.setString(1, targetUser);
+                ps2.setString(2, viewer);
+                ps2.executeUpdate();
+                ps2.close();
+
+                PreparedStatement psClean = conn.prepareStatement(
+                        "DELETE FROM `chat_messages` WHERE `deleted_by_sender` = TRUE AND `deleted_by_receiver` = TRUE");
+                psClean.executeUpdate();
+                psClean.close();
+
                 conn.close();
                 return;
             } catch (SQLException e) {
@@ -509,9 +570,14 @@ public class DatabaseManager {
             }
         }
 
-        memoryChatMessages.removeIf(m ->
-                (m.getSender().equalsIgnoreCase(userA) && m.getReceiver().equalsIgnoreCase(userB)) ||
-                        (m.getSender().equalsIgnoreCase(userB) && m.getReceiver().equalsIgnoreCase(userA)));
+        for (StoredChatMessage m : memoryChatMessages) {
+            if (m.getSender().equalsIgnoreCase(viewer) && m.getReceiver().equalsIgnoreCase(targetUser)) {
+                m.setDeletedBySender(true);
+            } else if (m.getSender().equalsIgnoreCase(targetUser) && m.getReceiver().equalsIgnoreCase(viewer)) {
+                m.setDeletedByReceiver(true);
+            }
+        }
+        memoryChatMessages.removeIf(m -> m.isDeletedBySender() && m.isDeletedByReceiver());
     }
 
     /**

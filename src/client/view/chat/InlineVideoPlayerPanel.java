@@ -33,6 +33,7 @@ public class InlineVideoPlayerPanel extends JPanel {
     private boolean isPlaying = false;
     private boolean isMuted = false;
     private boolean userDraggingSlider = false;
+    private boolean disposed = false;
     private Timer swingSyncTimer;
 
     public InlineVideoPlayerPanel(File videoFile, String fileName, String timeText, boolean isMe, Component parent) {
@@ -239,18 +240,47 @@ public class InlineVideoPlayerPanel extends JPanel {
     }
 
     private void startProgressSyncTimer() {
+        if (disposed) return;
+        if (swingSyncTimer != null) {
+            swingSyncTimer.stop();
+        }
         swingSyncTimer = new Timer(200, e -> {
-            if (mediaPlayer == null || userDraggingSlider) return;
+            if (disposed || mediaPlayer == null || userDraggingSlider) return;
             Platform.runLater(() -> {
+                if (disposed || mediaPlayer == null) return;
                 Duration cur = mediaPlayer.getCurrentTime();
                 Duration tot = mediaPlayer.getTotalDuration();
                 if (cur != null && tot != null && tot.toMillis() > 0) {
                     int val = (int) ((cur.toMillis() / tot.toMillis()) * 1000);
-                    SwingUtilities.invokeLater(() -> seekSlider.setValue(Math.min(1000, Math.max(0, val))));
+                    SwingUtilities.invokeLater(() -> {
+                        if (!disposed) {
+                            seekSlider.setValue(Math.min(1000, Math.max(0, val)));
+                        }
+                    });
                 }
             });
         });
         swingSyncTimer.start();
+    }
+
+    @Override
+    public void removeNotify() {
+        disposed = true;
+        if (swingSyncTimer != null) {
+            swingSyncTimer.stop();
+            swingSyncTimer = null;
+        }
+        MediaPlayer mp = mediaPlayer;
+        mediaPlayer = null;
+        if (mp != null) {
+            Platform.runLater(() -> {
+                try {
+                    mp.stop();
+                    mp.dispose();
+                } catch (Exception ignored) {}
+            });
+        }
+        super.removeNotify();
     }
 
     private void togglePlayPause() {

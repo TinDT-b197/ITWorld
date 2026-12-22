@@ -239,17 +239,32 @@ public class ITWorldMainFrame extends JFrame {
         ClientNetworkService.startListening(in, new ClientNetworkService.NetworkCallback() {
             @Override
             public void onTextMessage(String sender, String content) {
-                chatPresenter.onTextMessageReceived(sender, content);
+                chatPresenter.onTextMessageReceived(sender, content, null);
+            }
+
+            @Override
+            public void onTextMessage(String sender, String content, String messageId) {
+                chatPresenter.onTextMessageReceived(sender, content, messageId);
             }
 
             @Override
             public void onVoiceMessage(String sender, byte[] wavData, int durationSec) {
-                chatPresenter.onVoiceMessageReceived(sender, wavData, durationSec);
+                chatPresenter.onVoiceMessageReceived(sender, wavData, durationSec, null);
+            }
+
+            @Override
+            public void onVoiceMessage(String sender, byte[] wavData, int durationSec, String messageId) {
+                chatPresenter.onVoiceMessageReceived(sender, wavData, durationSec, messageId);
             }
 
             @Override
             public void onChatHistoryReceived(String targetUser, List<StoredChatMessage> history) {
                 chatPresenter.onChatHistoryReceived(targetUser, history);
+            }
+
+            @Override
+            public void onMessageRecalled(String sender, String receiver, String messageId) {
+                chatPresenter.onMessageRecalled(sender, receiver, messageId);
             }
 
             @Override

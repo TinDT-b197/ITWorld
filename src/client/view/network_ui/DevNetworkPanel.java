@@ -1,10 +1,12 @@
 package client.view.network_ui;
 
 import client.config.AppIcons;
+import client.config.UITheme;
 import client.config.UITheme.AvatarPanel;
 import model.UserProfile;
 
 import javax.swing.*;
+import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -27,6 +29,7 @@ public class DevNetworkPanel extends JPanel {
     private List<UserProfile> allDevs = new ArrayList<>();
     private JPanel gridPanel;
     private JTextField txtSearch;
+    private Timer searchDebounceTimer;
 
     public DevNetworkPanel(String currentUsername,
                            Runnable onRefresh,
@@ -83,9 +86,9 @@ public class DevNetworkPanel extends JPanel {
                 new EmptyBorder(6, 10, 6, 10)
         ));
         txtSearch.getDocument().addDocumentListener(new DocumentListener() {
-            public void insertUpdate(DocumentEvent e) { filterDevs(); }
-            public void removeUpdate(DocumentEvent e) { filterDevs(); }
-            public void changedUpdate(DocumentEvent e) { filterDevs(); }
+            public void insertUpdate(DocumentEvent e) { scheduleFilterDevs(); }
+            public void removeUpdate(DocumentEvent e) { scheduleFilterDevs(); }
+            public void changedUpdate(DocumentEvent e) { scheduleFilterDevs(); }
         });
         JLabel lblSearchText = new JLabel("Tìm:");
         lblSearchText.setFont(new Font("Segoe UI", Font.BOLD, 12));
@@ -115,11 +118,19 @@ public class DevNetworkPanel extends JPanel {
         gridPanel.setBorder(new EmptyBorder(20, 24, 20, 24));
 
         JScrollPane scroll = new JScrollPane(gridPanel);
+        UITheme.configureSmoothScroll(scroll);
         scroll.setBorder(null);
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
         add(scroll, BorderLayout.CENTER);
+    }
+
+    private void scheduleFilterDevs() {
+        if (searchDebounceTimer == null) {
+            searchDebounceTimer = new Timer(220, e -> filterDevs());
+            searchDebounceTimer.setRepeats(false);
+        }
+        searchDebounceTimer.restart();
     }
 
     public void setDevList(List<UserProfile> devs) {

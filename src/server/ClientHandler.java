@@ -53,6 +53,26 @@ public class ClientHandler extends Thread {
                     case CLEAR_CHAT_HISTORY_REQUEST:
                         handleClearChatHistory(message);
                         break;
+                    case RECALL_MESSAGE_REQUEST: {
+                        if (currentUser == null) break;
+                        String receiver = message.getReceiver();
+                        String msgId = (message.getPayload() != null)
+                                ? message.getPayload().toString()
+                                : message.getContent();
+                        boolean ok = DatabaseManager.recallChatMessage(msgId, currentUser.getUsername());
+                        if (ok) {
+                            Message resp = new Message(MessageType.RECALL_MESSAGE_RESPONSE, currentUser.getUsername(), receiver);
+                            resp.setContent(msgId);
+                            resp.setSuccess(true);
+                            sendMessage(resp);
+
+                            ClientHandler target = Server.onlineClients.get(receiver);
+                            if (target != null) {
+                                target.sendMessage(resp);
+                            }
+                        }
+                        break;
+                    }
                     case GET_IP_REQUEST:
                         handleGetIpRequest(message);
                         break;
@@ -187,18 +207,22 @@ public class ClientHandler extends Thread {
 
         String timeStr = new SimpleDateFormat("HH:mm").format(new Date());
         long nowMs = System.currentTimeMillis();
+        String msgId = (message.getMessageId() != null && !message.getMessageId().trim().isEmpty())
+                ? message.getMessageId()
+                : UUID.randomUUID().toString();
+        message.setMessageId(msgId);
 
         if (message.getType() == MessageType.VOICE_MESSAGE) {
             int dur = 1;
             try { dur = Integer.parseInt(message.getContent()); } catch (Exception ignored) {}
             byte[] wav = (message.getPayload() instanceof byte[]) ? (byte[]) message.getPayload() : null;
             DatabaseManager.saveChatMessage(
-                    UUID.randomUUID().toString(), senderName, receiverName,
+                    msgId, senderName, receiverName,
                     "VOICE", "[Tin nhắn thoại]", wav, dur, timeStr, nowMs
             );
         } else {
             DatabaseManager.saveChatMessage(
-                    UUID.randomUUID().toString(), senderName, receiverName,
+                    msgId, senderName, receiverName,
                     "TEXT", message.getContent(), null, 0, timeStr, nowMs
             );
         }

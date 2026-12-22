@@ -19,6 +19,8 @@ public enum MessageType {
     GET_CHAT_HISTORY_REQUEST,
     GET_CHAT_HISTORY_RESPONSE,
     CLEAR_CHAT_HISTORY_REQUEST,
+    RECALL_MESSAGE_REQUEST,
+    RECALL_MESSAGE_RESPONSE,
 
     // 3. Phân hệ Bảng tin công nghệ (Newsfeed & Posts)
     GET_FEED_REQUEST,       // Yêu cầu lấy danh sách bài viết

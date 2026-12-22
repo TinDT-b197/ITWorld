@@ -10,6 +10,7 @@ public class Message implements Serializable {
     private String receiver;     // Người nhận (nếu để trống là gửi cho tất cả)
 
     private String content;      // Nội dung chat hoặc thông điệp phản hồi
+    private String messageId;    // ID duy nhất của tin nhắn (UUID) để hỗ trợ thu hồi ngay sau khi gửi
     private String password;     // Mật khẩu xác thực đăng nhập / đăng ký
     private boolean success;     // Trạng thái thành công / thất bại của yêu cầu
 
@@ -40,6 +41,9 @@ public class Message implements Serializable {
 
     public String getContent() { return content; }
     public void setContent(String content) { this.content = content; }
+
+    public String getMessageId() { return messageId; }
+    public void setMessageId(String messageId) { this.messageId = messageId; }
 
     public String getPassword() { return password; }
     public void setPassword(String password) { this.password = password; }
